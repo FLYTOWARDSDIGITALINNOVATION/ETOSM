@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { generateEtosmInvoicePdf } from "../utils/invoicePdfGenerator";
 import AdminLayout from "./AdminLayout";
-import { cacheGet, cacheSet } from "../utils/dataCache";
+import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./PendingInvoicesPage.css";
 
 // Helper: Convert number to Indian currency words
@@ -69,9 +69,10 @@ const PendingInvoicesPage = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  // State
-  const [invoices, setInvoices] = useState(() => cacheGet("admin_pending_invoices") || []);
-  const [stats, setStats] = useState({
+  // State (instant from cache so page renders without spinner)
+  const initialCache = getAdminSectionCache("pending_invoices");
+  const [invoices, setInvoices] = useState(() => initialCache?.items || []);
+  const [stats, setStats] = useState(() => initialCache?.stats || {
     totalPendingCount: 0,
     unpaidCount: 0,
     partiallyPaidCount: 0,
@@ -81,7 +82,6 @@ const PendingInvoicesPage = () => {
     totalOutstandingBalance: 0,
     totalOverdueAmount: 0
   });
-  const [loading, setLoading] = useState(() => !(cacheGet("admin_pending_invoices") && cacheGet("admin_pending_invoices").length > 0));
 
   // Search & Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -123,7 +123,6 @@ const PendingInvoicesPage = () => {
   // Fetch Pending Invoices
   const fetchPendingInvoices = async () => {
     try {
-      if (!cacheGet("admin_pending_invoices")) setLoading(true);
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.append("status", statusFilter);
       if (dateFilter !== "all") params.append("dateFilter", dateFilter);
@@ -145,15 +144,15 @@ const PendingInvoicesPage = () => {
       const data = await res.json();
       const list = Array.isArray(data.invoices) ? data.invoices : [];
       setInvoices(list);
-      cacheSet("admin_pending_invoices", list);
       if (data.stats) {
         setStats(data.stats);
+      }
+      if (statusFilter === "all" && dateFilter === "all" && sortBy === "dueDate_asc" && !searchTerm.trim()) {
+        setAdminSectionCache("pending_invoices", { items: list, stats: data.stats || null });
       }
     } catch (err) {
       console.error("Error fetching pending invoices:", err);
       showToast("Failed to load pending invoices data", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -479,7 +478,7 @@ EToSM Technology Support`;
         <div className="pending-page-header">
           <div className="pending-header-title">
             <span className="pending-eyebrow">ACCOUNTS RECEIVABLE</span>
-            <h1>4. Pending Invoices</h1>
+            <h1>Pending Invoices</h1>
             <p>
               Track unpaid and partially paid invoices, monitor outstanding balances, and view or manage payment statuses.
             </p>
@@ -693,12 +692,7 @@ EToSM Technology Support`;
 
         {/* Invoices Table */}
         <div className="pending-table-container">
-          {loading ? (
-            <div className="pending-loading-state">
-              <div className="pending-spinner"></div>
-              <p>Loading pending invoices and account balances...</p>
-            </div>
-          ) : filteredInvoices.length === 0 ? (
+          {filteredInvoices.length === 0 ? (
             <div className="pending-empty-state">
               <CheckCircle2 size={54} color="#16a34a" />
               <h3>No Pending Invoices Found</h3>
@@ -714,135 +708,271 @@ EToSM Technology Support`;
               )}
             </div>
           ) : (
-            <div className="pending-table-scroll">
-              <table className="pending-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "135px", minWidth: "125px", whiteSpace: "nowrap" }}>INVOICE #</th>
-                    <th style={{ minWidth: "150px" }}>CUSTOMER DETAILS</th>
-                    <th style={{ width: "140px", minWidth: "135px", whiteSpace: "nowrap" }}>DUE DATE & TIMELINE</th>
-                    <th style={{ textAlign: "right", width: "105px", minWidth: "95px", whiteSpace: "nowrap" }}>TOTAL AMOUNT</th>
-                    <th style={{ textAlign: "right", width: "100px", minWidth: "90px", whiteSpace: "nowrap" }}>AMOUNT PAID</th>
-                    <th style={{ textAlign: "right", width: "125px", minWidth: "115px", whiteSpace: "nowrap" }}>OUTSTANDING BALANCE</th>
-                    <th style={{ textAlign: "center", width: "110px", minWidth: "100px", whiteSpace: "nowrap" }}>DOCUMENT STATUS</th>
-                    <th style={{ textAlign: "center", width: "115px", minWidth: "105px", whiteSpace: "nowrap" }}>PAYMENT STATUS</th>
-                    <th style={{ textAlign: "center", width: "250px", minWidth: "240px", whiteSpace: "nowrap" }}>ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredInvoices.map((inv) => {
-                    const waUrl = getWhatsAppReminderUrl(inv);
-                    const emailUrl = getEmailReminderUrl(inv);
+            <>
+              <div className="pending-table-scroll">
+                <table className="pending-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: "135px", minWidth: "125px", whiteSpace: "nowrap" }}>INVOICE #</th>
+                      <th style={{ minWidth: "150px" }}>CUSTOMER DETAILS</th>
+                      <th style={{ width: "140px", minWidth: "135px", whiteSpace: "nowrap" }}>DUE DATE & TIMELINE</th>
+                      <th style={{ textAlign: "right", width: "105px", minWidth: "95px", whiteSpace: "nowrap" }}>TOTAL AMOUNT</th>
+                      <th style={{ textAlign: "right", width: "100px", minWidth: "90px", whiteSpace: "nowrap" }}>AMOUNT PAID</th>
+                      <th style={{ textAlign: "right", width: "125px", minWidth: "115px", whiteSpace: "nowrap" }}>OUTSTANDING BALANCE</th>
+                      <th style={{ textAlign: "center", width: "110px", minWidth: "100px", whiteSpace: "nowrap" }}>DOCUMENT STATUS</th>
+                      <th style={{ textAlign: "center", width: "115px", minWidth: "105px", whiteSpace: "nowrap" }}>PAYMENT STATUS</th>
+                      <th style={{ textAlign: "center", width: "250px", minWidth: "240px", whiteSpace: "nowrap" }}>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredInvoices.map((inv) => {
+                      const waUrl = getWhatsAppReminderUrl(inv);
+                      const emailUrl = getEmailReminderUrl(inv);
 
-                    return (
-                      <tr key={inv._id} className={inv.isOverdue ? "row-overdue" : ""}>
-                        {/* Invoice Number & Date */}
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          <div className="table-inv-meta">
-                            <span
-                              className="table-inv-num"
-                              onClick={() => setReviewInvoice(inv)}
-                              title="Click to preview invoice"
-                            >
-                              {inv.invoiceNumber}
-                            </span>
-                            {inv.sourceOrderNumber && (
-                              <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "2px" }} title="Source Order">
-                                Order: <strong style={{ color: "#e3000f" }}>#{inv.sourceOrderNumber}</strong>
-                              </div>
-                            )}
-                            {inv.quotationReference && (
-                              <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "1px" }} title="Quotation Reference">
-                                Quote: <strong style={{ color: "#2563eb" }}>#{inv.quotationReference}</strong>
-                              </div>
-                            )}
-                            <span className="table-inv-date">
-                              {inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Customer Info */}
-                        <td>
-                          <div className="table-customer-cell">
-                            <span className="table-customer-name">{inv.customerName}</span>
-                            {inv.customerCompany && (
-                              <span className="table-customer-company">
-                                <Building size={12} /> {inv.customerCompany}
+                      return (
+                        <tr key={inv._id} className={inv.isOverdue ? "row-overdue" : ""}>
+                          {/* Invoice Number & Date */}
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            <div className="table-inv-meta">
+                              <span
+                                className="table-inv-num"
+                                onClick={() => setReviewInvoice(inv)}
+                                title="Click to preview invoice"
+                              >
+                                {inv.invoiceNumber}
                               </span>
-                            )}
-                            <div className="table-customer-contact">
-                              {inv.customerPhone && (
-                                <a href={`tel:${inv.customerPhone}`} className="contact-link">
-                                  <Phone size={12} /> {inv.customerPhone}
-                                </a>
+                              {inv.sourceOrderNumber && (
+                                <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "2px" }} title="Source Order">
+                                  Order: <strong style={{ color: "#e3000f" }}>#{inv.sourceOrderNumber}</strong>
+                                </div>
                               )}
-                              {inv.customerEmail && (
-                                <a href={`mailto:${inv.customerEmail}`} className="contact-link">
-                                  <Mail size={12} /> {inv.customerEmail}
-                                </a>
+                              {inv.quotationReference && (
+                                <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "1px" }} title="Quotation Reference">
+                                  Quote: <strong style={{ color: "#2563eb" }}>#{inv.quotationReference}</strong>
+                                </div>
+                              )}
+                              <span className="table-inv-date">
+                                {inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Customer Info */}
+                          <td>
+                            <div className="table-customer-cell">
+                              <span className="table-customer-name">{inv.customerName}</span>
+                              {inv.customerCompany && (
+                                <span className="table-customer-company">
+                                  <Building size={12} /> {inv.customerCompany}
+                                </span>
+                              )}
+                              <div className="table-customer-contact">
+                                {inv.customerPhone && (
+                                  <a href={`tel:${inv.customerPhone}`} className="contact-link">
+                                    <Phone size={12} /> {inv.customerPhone}
+                                  </a>
+                                )}
+                                {inv.customerEmail && (
+                                  <a href={`mailto:${inv.customerEmail}`} className="contact-link">
+                                    <Mail size={12} /> {inv.customerEmail}
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Due Date & Urgency Indicator */}
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            <div className="table-due-cell">
+                              <span className="table-due-date">
+                                {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : "Immediate"}
+                              </span>
+                              {inv.paymentTerms && (
+                                <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 600 }}>
+                                  {inv.paymentTerms}
+                                </span>
+                              )}
+                              {inv.isOverdue ? (
+                                <span className="urgency-pill overdue">
+                                  <AlertTriangle size={11} /> Overdue by {inv.daysOverdue} days
+                                </span>
+                              ) : inv.dueDate && new Date(inv.dueDate).toDateString() === new Date().toDateString() ? (
+                                <span className="urgency-pill due-today">
+                                  <Clock size={11} /> Due Today
+                                </span>
+                              ) : (
+                                <span className="urgency-pill on-schedule">
+                                  <Clock size={11} /> Pending Settlement
+                                </span>
                               )}
                             </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* Due Date & Urgency Indicator */}
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          <div className="table-due-cell">
-                            <span className="table-due-date">
-                              {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : "Immediate"}
+                          {/* Total Amount */}
+                          <td style={{ textAlign: "right" }}>
+                            <span className="amount-cell total-amount">
+                              ₹{Number(inv.grandTotal || 0).toLocaleString("en-IN")}
                             </span>
-                            {inv.paymentTerms && (
-                              <span style={{ fontSize: "10.5px", color: "#64748b", fontWeight: 600 }}>
-                                {inv.paymentTerms}
-                              </span>
-                            )}
-                            {inv.isOverdue ? (
-                              <span className="urgency-pill overdue">
-                                <AlertTriangle size={11} /> Overdue by {inv.daysOverdue} days
-                              </span>
-                            ) : inv.dueDate && new Date(inv.dueDate).toDateString() === new Date().toDateString() ? (
-                              <span className="urgency-pill due-today">
-                                <Clock size={11} /> Due Today
-                              </span>
-                            ) : (
-                              <span className="urgency-pill on-schedule">
-                                <Clock size={11} /> Pending Settlement
-                              </span>
-                            )}
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* Total Amount */}
-                        <td style={{ textAlign: "right" }}>
-                          <span className="amount-cell total-amount">
-                            ₹{Number(inv.grandTotal || 0).toLocaleString("en-IN")}
+                          {/* Amount Paid */}
+                          <td style={{ textAlign: "right" }}>
+                            <span className="amount-cell paid-amount">
+                              ₹{Number(inv.amountPaid || 0).toLocaleString("en-IN")}
+                            </span>
+                          </td>
+
+                          {/* Outstanding Balance */}
+                          <td style={{ textAlign: "right" }}>
+                            <span className="amount-cell balance-amount">
+                              ₹{Number(inv.balanceAmount || 0).toLocaleString("en-IN")}
+                            </span>
+                          </td>
+
+                          {/* Document Status */}
+                          <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                            <span className={`doc-status-pill ${(inv.documentStatus || "issued").toLowerCase().replace(/\s+/g, "-")}`}>
+                              {inv.documentStatus || "Issued"}
+                            </span>
+                          </td>
+
+                          {/* Payment Status Pill */}
+                          <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                            <span className={`status-pill ${inv.isOverdue ? "overdue" : (inv.paymentStatus || "pending").toLowerCase().replace(/\s+/g, "-")}`}>
+                              ● {inv.isOverdue
+                                ? "Overdue"
+                                : inv.paymentStatus === "Partially Paid"
+                                ? "Partially Paid"
+                                : "Pending"}
+                            </span>
+                          </td>
+
+                          {/* Action Buttons */}
+                          <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                            <div className="table-action-row">
+                              {/* Record / Manage Payment */}
+                              <button
+                                className="action-btn-primary"
+                                onClick={() => handleOpenPaymentModal(inv)}
+                                title="Record Payment or Manage Status"
+                              >
+                                <CreditCard size={14} />
+                                <span>Collect Payment</span>
+                              </button>
+
+                              {/* 1-Click Quick Mark Paid */}
+                              <button
+                                className="action-btn-quick-paid"
+                                onClick={() => handleQuickMarkPaid(inv)}
+                                title="1-Click Mark as Fully Paid"
+                              >
+                                <Check size={14} />
+                              </button>
+
+                              {/* WhatsApp Reminder */}
+                              {waUrl && (
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="action-btn-icon wa-btn"
+                                  title="Send WhatsApp Payment Reminder"
+                                >
+                                  <MessageCircle size={15} />
+                                </a>
+                              )}
+
+                              {/* Email Reminder */}
+                              {emailUrl && (
+                                <a
+                                  href={emailUrl}
+                                  className="action-btn-icon email-btn"
+                                  title="Send Email Reminder"
+                                >
+                                  <Mail size={15} />
+                                </a>
+                              )}
+
+                              {/* View Invoice */}
+                              <button
+                                className="action-btn-icon"
+                                onClick={() => setReviewInvoice(inv)}
+                                title="Preview Invoice"
+                              >
+                                <Eye size={15} />
+                              </button>
+
+                              {/* Download PDF */}
+                              <button
+                                className="action-btn-icon"
+                                onClick={() => handleDownloadPdf(inv)}
+                                title="Download PDF"
+                              >
+                                <Download size={15} />
+                              </button>
+
+                              {/* Cancel Invoice (Non-destructive) */}
+                              {String(inv.documentStatus || "").toLowerCase() === "draft" ? (
+                                <button
+                                  className="action-btn-icon delete-btn"
+                                  onClick={() => handleDeleteInvoice(inv)}
+                                  title="Delete Draft Invoice"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              ) : (
+                                <button
+                                  className="action-btn-icon cancel-btn"
+                                  onClick={() => handleCancelInvoice(inv)}
+                                  title="Cancel Invoice (Void)"
+                                >
+                                  <XCircle size={15} strokeWidth={2.2} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card / Box View */}
+              <div className="pending-mobile-cards">
+                {filteredInvoices.map((inv) => {
+                  const waUrl = getWhatsAppReminderUrl(inv);
+                  const emailUrl = getEmailReminderUrl(inv);
+
+                  return (
+                    <div
+                      key={`mob-${inv._id}`}
+                      className={`pending-mobile-card ${inv.isOverdue ? "is-overdue" : ""}`}
+                    >
+                      {/* Box Header */}
+                      <div className="pm-card-header">
+                        <div className="pm-id-col">
+                          <span
+                            className="table-inv-num"
+                            onClick={() => setReviewInvoice(inv)}
+                          >
+                            {inv.invoiceNumber}
                           </span>
-                        </td>
-
-                        {/* Amount Paid */}
-                        <td style={{ textAlign: "right" }}>
-                          <span className="amount-cell paid-amount">
-                            ₹{Number(inv.amountPaid || 0).toLocaleString("en-IN")}
+                          <span className="table-inv-date">
+                            {inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"}
                           </span>
-                        </td>
+                          {inv.sourceOrderNumber && (
+                            <span className="pm-ref-text">Order #{inv.sourceOrderNumber}</span>
+                          )}
+                          {inv.quotationReference && (
+                            <span className="pm-ref-text">Quote #{inv.quotationReference}</span>
+                          )}
+                        </div>
 
-                        {/* Outstanding Balance */}
-                        <td style={{ textAlign: "right" }}>
-                          <span className="amount-cell balance-amount">
-                            ₹{Number(inv.balanceAmount || 0).toLocaleString("en-IN")}
-                          </span>
-                        </td>
-
-                        {/* Document Status */}
-                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                        <div className="pm-status-col">
                           <span className={`doc-status-pill ${(inv.documentStatus || "issued").toLowerCase().replace(/\s+/g, "-")}`}>
                             {inv.documentStatus || "Issued"}
                           </span>
-                        </td>
-
-                        {/* Payment Status Pill */}
-                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
                           <span className={`status-pill ${inv.isOverdue ? "overdue" : (inv.paymentStatus || "pending").toLowerCase().replace(/\s+/g, "-")}`}>
                             ● {inv.isOverdue
                               ? "Overdue"
@@ -850,98 +980,149 @@ EToSM Technology Support`;
                               ? "Partially Paid"
                               : "Pending"}
                           </span>
-                        </td>
+                        </div>
+                      </div>
 
-                        {/* Action Buttons */}
-                        <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-                          <div className="table-action-row">
-                            {/* Record / Manage Payment */}
-                            <button
-                              className="action-btn-primary"
-                              onClick={() => handleOpenPaymentModal(inv)}
-                              title="Record Payment or Manage Status"
-                            >
-                              <CreditCard size={14} />
-                              <span>Collect Payment</span>
-                            </button>
-
-                            {/* 1-Click Quick Mark Paid */}
-                            <button
-                              className="action-btn-quick-paid"
-                              onClick={() => handleQuickMarkPaid(inv)}
-                              title="1-Click Mark as Fully Paid"
-                            >
-                              <Check size={14} />
-                            </button>
-
-                            {/* WhatsApp Reminder */}
-                            {waUrl && (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="action-btn-icon wa-btn"
-                                title="Send WhatsApp Payment Reminder"
-                              >
-                                <MessageCircle size={15} />
+                      {/* Customer & Due Info */}
+                      <div className="pm-card-body">
+                        <div className="table-customer-cell">
+                          <span className="table-customer-name">{inv.customerName}</span>
+                          {inv.customerCompany && (
+                            <span className="table-customer-company">
+                              <Building size={12} /> {inv.customerCompany}
+                            </span>
+                          )}
+                          <div className="table-customer-contact">
+                            {inv.customerPhone && (
+                              <a href={`tel:${inv.customerPhone}`} className="contact-link">
+                                <Phone size={12} /> {inv.customerPhone}
                               </a>
                             )}
-
-                            {/* Email Reminder */}
-                            {emailUrl && (
-                              <a
-                                href={emailUrl}
-                                className="action-btn-icon email-btn"
-                                title="Send Email Reminder"
-                              >
-                                <Mail size={15} />
+                            {inv.customerEmail && (
+                              <a href={`mailto:${inv.customerEmail}`} className="contact-link" style={{ wordBreak: "break-all" }}>
+                                <Mail size={12} /> {inv.customerEmail}
                               </a>
-                            )}
-
-                            {/* View Invoice */}
-                            <button
-                              className="action-btn-icon"
-                              onClick={() => setReviewInvoice(inv)}
-                              title="Preview Invoice"
-                            >
-                              <Eye size={15} />
-                            </button>
-
-                            {/* Download PDF */}
-                            <button
-                              className="action-btn-icon"
-                              onClick={() => handleDownloadPdf(inv)}
-                              title="Download PDF"
-                            >
-                              <Download size={15} />
-                            </button>
-
-                            {/* Cancel Invoice (Non-destructive) */}
-                            {String(inv.documentStatus || "").toLowerCase() === "draft" ? (
-                              <button
-                                className="action-btn-icon delete-btn"
-                                onClick={() => handleDeleteInvoice(inv)}
-                                title="Delete Draft Invoice"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            ) : (
-                              <button
-                                className="action-btn-icon cancel-btn"
-                                onClick={() => handleCancelInvoice(inv)}
-                                title="Cancel Invoice (Void)"
-                              >
-                                <XCircle size={15} strokeWidth={2.2} />
-                              </button>
                             )}
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </div>
+
+                        <div className="pm-due-strip">
+                          <div>
+                            <span className="pm-strip-label">Due: </span>
+                            <strong>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : "Immediate"}</strong>
+                            {inv.paymentTerms && <span className="pm-terms-tag"> • {inv.paymentTerms}</span>}
+                          </div>
+                          {inv.isOverdue ? (
+                            <span className="urgency-pill overdue">
+                              <AlertTriangle size={11} /> Overdue by {inv.daysOverdue}d
+                            </span>
+                          ) : inv.dueDate && new Date(inv.dueDate).toDateString() === new Date().toDateString() ? (
+                            <span className="urgency-pill due-today">
+                              <Clock size={11} /> Due Today
+                            </span>
+                          ) : (
+                            <span className="urgency-pill on-schedule">
+                              <Clock size={11} /> Pending
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 3-Column Amounts Summary */}
+                      <div className="pm-amounts-grid">
+                        <div className="pm-amt-cell">
+                          <span className="pm-amt-label">TOTAL</span>
+                          <strong className="amount-cell total-amount">
+                            ₹{Number(inv.grandTotal || 0).toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                        <div className="pm-amt-cell">
+                          <span className="pm-amt-label">PAID</span>
+                          <strong className="amount-cell paid-amount">
+                            ₹{Number(inv.amountPaid || 0).toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                        <div className="pm-amt-cell">
+                          <span className="pm-amt-label">BALANCE</span>
+                          <strong className="amount-cell balance-amount">
+                            ₹{Number(inv.balanceAmount || 0).toLocaleString("en-IN")}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {/* Card Action Bar */}
+                      <div className="pm-actions-bar">
+                        <button
+                          className="action-btn-primary pm-collect-btn"
+                          onClick={() => handleOpenPaymentModal(inv)}
+                        >
+                          <CreditCard size={14} />
+                          <span>Collect Payment</span>
+                        </button>
+                        <button
+                          className="action-btn-quick-paid"
+                          onClick={() => handleQuickMarkPaid(inv)}
+                          title="Mark Fully Paid"
+                        >
+                          <Check size={14} />
+                        </button>
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="action-btn-icon wa-btn"
+                            title="WhatsApp Reminder"
+                          >
+                            <MessageCircle size={15} />
+                          </a>
+                        )}
+                        {emailUrl && (
+                          <a
+                            href={emailUrl}
+                            className="action-btn-icon email-btn"
+                            title="Email Reminder"
+                          >
+                            <Mail size={15} />
+                          </a>
+                        )}
+                        <button
+                          className="action-btn-icon"
+                          onClick={() => setReviewInvoice(inv)}
+                          title="Preview"
+                        >
+                          <Eye size={15} />
+                        </button>
+                        <button
+                          className="action-btn-icon"
+                          onClick={() => handleDownloadPdf(inv)}
+                          title="Download PDF"
+                        >
+                          <Download size={15} />
+                        </button>
+                        {String(inv.documentStatus || "").toLowerCase() === "draft" ? (
+                          <button
+                            className="action-btn-icon delete-btn"
+                            onClick={() => handleDeleteInvoice(inv)}
+                            title="Delete Draft"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : (
+                          <button
+                            className="action-btn-icon cancel-btn"
+                            onClick={() => handleCancelInvoice(inv)}
+                            title="Cancel Invoice"
+                          >
+                            <XCircle size={15} strokeWidth={2.2} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
 

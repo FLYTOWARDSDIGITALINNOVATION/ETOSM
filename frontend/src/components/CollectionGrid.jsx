@@ -18,7 +18,7 @@ const categories = [
     title: "BMS",
     subtitle: "Hardware BMS & Smart BMS",
     icon: "🔋",
-    link: "/category/bms-products",
+    link: "/category/battery-management-system",
     tag: "BMS",
     color: "#1b4332",
   },

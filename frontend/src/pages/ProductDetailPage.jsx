@@ -1,8 +1,9 @@
 import API_BASE_URL from '../apiConfig';
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import Header from "../components/Header";
 import { cacheGet, cacheSet } from "../utils/dataCache";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { FaStar, FaShoppingCart, FaArrowLeft, FaCloud, FaExpand, FaPalette, FaBolt, FaHeartbeat, FaFilePdf } from "react-icons/fa";
 import { MdSecurity, MdAir, MdCompress, MdLocalLaundryService, MdCheckCircle } from "react-icons/md";
 import { jsPDF } from "jspdf";
@@ -161,15 +162,41 @@ const ProductDetailPage = () => {
 
   const [product, setProduct] = useState(cachedInitial);
   const [loading, setLoading] = useState(!cachedInitial);
-  const [currentImage, setCurrentImage] = useState(() => cachedInitial?.image || "");
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [allImages, setAllImages] = useState(() =>
     cachedInitial ? [cachedInitial.image, ...(cachedInitial.images || [])].filter(Boolean) : []
   );
+  const galleryTrackRef = useRef(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
+  const scrollToImage = (index) => {
+    if (!allImages.length) return;
+    const wrappedIndex = (index + allImages.length) % allImages.length;
+    setActiveImageIndex(wrappedIndex);
+    if (galleryTrackRef.current) {
+      galleryTrackRef.current.scrollTo({
+        left: wrappedIndex * galleryTrackRef.current.clientWidth,
+        behavior: "smooth"
+      });
+    }
+  };
+
+  const handleGalleryScroll = () => {
+    const track = galleryTrackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    const idx = Math.round(track.scrollLeft / track.clientWidth);
+    if (idx >= 0 && idx < allImages.length && idx !== activeImageIndex) {
+      setActiveImageIndex(idx);
+    }
+  };
 
   // Fetch product from API
   useEffect(() => {
     if (!getInitialProduct()) setLoading(true);
+    setActiveImageIndex(0);
+    if (galleryTrackRef.current) {
+      galleryTrackRef.current.scrollLeft = 0;
+    }
     fetch(`${API_BASE_URL}/products/${id}`)
       .then((res) => {
         if (!res.ok) throw new Error("Product not found");
@@ -180,7 +207,7 @@ const ProductDetailPage = () => {
         cacheSet(`product_detail_${id}`, data);
         const images = [data.image, ...(data.images || [])].filter(Boolean);
         setAllImages(images);
-        setCurrentImage(data.image);
+        setActiveImageIndex(0);
         setLoading(false);
       })
       .catch((err) => {
@@ -603,21 +630,55 @@ const ProductDetailPage = () => {
         <div className="detail-grid">
           <div className="product-image-section">
             <div className="main-image-container">
-              <img
-                src={`${API_BASE_URL}${currentImage}` || "https://via.placeholder.com/600"}
-                alt={product.name}
-                className="main-detail-img"
-              />
+              {allImages.length > 1 && (
+                <button
+                  type="button"
+                  className="nav-btn prev-btn"
+                  onClick={() => scrollToImage(activeImageIndex - 1)}
+                  aria-label="Previous product image"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+              )}
+
+              <div
+                ref={galleryTrackRef}
+                className="gallery-scroll-track"
+                onScroll={handleGalleryScroll}
+              >
+                {(allImages.length > 0 ? allImages : [""]).map((img, i) => (
+                  <div key={i} className="gallery-slide">
+                    <img
+                      src={img ? `${API_BASE_URL}${img}` : "https://via.placeholder.com/600"}
+                      alt={`${product.name} - view ${i + 1}`}
+                      className="main-detail-img"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {allImages.length > 1 && (
+                <button
+                  type="button"
+                  className="nav-btn next-btn"
+                  onClick={() => scrollToImage(activeImageIndex + 1)}
+                  aria-label="Next product image"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              )}
             </div>
             {allImages.length > 1 && (
-              <div className="thumbnail-gallery">
-                {allImages.map((img, i) => (
-                  <img
+              <div className="gallery-line-indicators" role="tablist" aria-label="Product image slides">
+                {allImages.map((_, i) => (
+                  <button
                     key={i}
-                    src={`${API_BASE_URL}${img}`}
-                    alt={`thumb-${i}`}
-                    className={`thumb-img ${currentImage === img ? "active-thumb" : ""}`}
-                    onClick={() => setCurrentImage(img)}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeImageIndex === i}
+                    aria-label={`View image ${i + 1}`}
+                    className={`gallery-line-btn ${activeImageIndex === i ? "active" : ""}`}
+                    onClick={() => scrollToImage(i)}
                   />
                 ))}
               </div>

@@ -34,8 +34,9 @@ const DEFAULT_LABEL = {
   receiverAddr1: "Bituhar suvani bastraly, Bituhar shailendra chaubey village bituhar",
   receiverAddr2: "post sothigaw, Madhubani, BIHAR 847240",
   receiverPhone: "8080001850",
-  // TRACKING
-  trackingNo: "tv100045in"
+  // COURIER & TRACKING
+  courierName: "",
+  trackingNo: ""
 };
 
 const ShippingLabelsPage = () => {
@@ -90,7 +91,8 @@ const ShippingLabelsPage = () => {
     }
 
     const docNo = p.documentNumber || "ORD-1001";
-    const trackNo = p.trackingNumber || ("tv" + Math.floor(100000 + Math.random() * 900000) + "in");
+    const trackNo = p.trackingNumber || "";
+    const courierVal = p.courierName || "";
     const custId = ship.phone ? ship.phone.replace(/\D/g, "") : String(docNo).replace(/\D/g, "") || "1420189578";
 
     setLabelData((prev) => ({
@@ -101,6 +103,7 @@ const ShippingLabelsPage = () => {
       receiverAddr1: addr1 || prev.receiverAddr1,
       receiverAddr2: addr2 || prev.receiverAddr2,
       receiverPhone: ship.phone || prev.receiverPhone,
+      courierName: courierVal,
       trackingNo: trackNo
     }));
   };
@@ -295,6 +298,12 @@ const ShippingLabelsPage = () => {
       color: #000000 !important;
       margin-top: 6pt !important;
     }
+    .t-tracking-section {
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: flex-end !important;
+      gap: 12pt !important;
+    }
     .t-tracking-label {
       font-size: 8pt !important;
       color: #595959 !important;
@@ -306,6 +315,15 @@ const ShippingLabelsPage = () => {
       font-weight: 700 !important;
       color: #000000 !important;
       line-height: 1.1 !important;
+    }
+    .t-courier-col {
+      text-align: right !important;
+    }
+    .t-courier-val {
+      font-size: 12pt !important;
+      font-weight: 700 !important;
+      color: #000000 !important;
+      line-height: 1.15 !important;
     }
   </style>
 </head>
@@ -341,10 +359,17 @@ const ShippingLabelsPage = () => {
 
       <div class="t-divider"></div>
 
-      <!-- ARTICLE / TRACKING NO. -->
+      <!-- COURIER & TRACKING NO. -->
       <div class="t-tracking-section">
-        <div class="t-tracking-label">ARTICLE / TRACKING NO.</div>
-        <div class="t-tracking-val">${labelData.trackingNo}</div>
+        <div>
+          <div class="t-tracking-label">TRACKING NO.</div>
+          <div class="t-tracking-val">${labelData.trackingNo}</div>
+        </div>
+        ${labelData.courierName ? `
+        <div class="t-courier-col">
+          <div class="t-tracking-label">COURIER</div>
+          <div class="t-courier-val">${labelData.courierName}</div>
+        </div>` : ""}
       </div>
     </div>
   </div>
@@ -596,28 +621,24 @@ const ShippingLabelsPage = () => {
               </div>
 
               <div className="tracking-input-box">
-                <div className="sl-field" style={{ margin: 0, flex: 1, minWidth: 0 }}>
-                  <label>Article / Tracking Number</label>
+                <div className="sl-field" style={{ margin: 0, flex: 1, minWidth: "160px" }}>
+                  <label>Courier</label>
+                  <input
+                    type="text"
+                    value={labelData.courierName}
+                    onChange={(e) => setLabelData({ ...labelData, courierName: e.target.value })}
+                    className="tracking-highlight-input"
+                  />
+                </div>
+                <div className="sl-field" style={{ margin: 0, flex: 1, minWidth: "160px" }}>
+                  <label>Tracking Number</label>
                   <input
                     type="text"
                     value={labelData.trackingNo}
                     onChange={(e) => setLabelData({ ...labelData, trackingNo: e.target.value })}
-                    placeholder="tv100045in"
                     className="tracking-highlight-input"
                   />
                 </div>
-                <button
-                  type="button"
-                  className="sl-btn secondary small"
-                  onClick={() => {
-                    const newTrack = "tv" + Math.floor(100000 + Math.random() * 900000) + "in";
-                    setLabelData({ ...labelData, trackingNo: newTrack });
-                  }}
-                  title="Generate new Tracking ID"
-                  style={{ alignSelf: "flex-end", height: "38px", flexShrink: 0 }}
-                >
-                  Generate
-                </button>
               </div>
             </div>
           </div>
@@ -680,10 +701,18 @@ const ShippingLabelsPage = () => {
                 {/* DIVIDER 2 */}
                 <div className="t-divider"></div>
 
-                {/* 3. ARTICLE / TRACKING NO. SECTION */}
+                {/* 3. COURIER & TRACKING NO. SECTION */}
                 <div className="t-tracking-section">
-                  <span className="t-tracking-label">ARTICLE / TRACKING NO.</span>
-                  <div className="t-tracking-val">{labelData.trackingNo}</div>
+                  <div className="t-tracking-col">
+                    <span className="t-tracking-label">TRACKING NO.</span>
+                    <div className="t-tracking-val">{labelData.trackingNo}</div>
+                  </div>
+                  {labelData.courierName && (
+                    <div className="t-courier-col">
+                      <span className="t-tracking-label">COURIER</span>
+                      <div className="t-courier-val">{labelData.courierName}</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

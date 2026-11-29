@@ -58,6 +58,20 @@ export function cacheGet(key) {
     return sessionData;
   }
 
+  // 3. Check localStorage fallback for public catalog keys
+  if (key === "all_products_catalog" || key === "all_categories_catalog") {
+    try {
+      const raw = window.localStorage?.getItem(`etosm_public_${key}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          memoryCache.set(key, { data: parsed, expiry: Date.now() + 5 * 60 * 1000 });
+          return parsed;
+        }
+      }
+    } catch (e) {}
+  }
+
   return null;
 }
 
@@ -71,6 +85,11 @@ export function cacheSet(key, data, ttlMs = 5 * 60 * 1000) {
   const expiry = Date.now() + ttlMs;
   memoryCache.set(key, { data, expiry });
   setSessionStorage(key, data, ttlMs);
+  if ((key === "all_products_catalog" || key === "all_categories_catalog") && Array.isArray(data)) {
+    try {
+      window.localStorage?.setItem(`etosm_public_${key}`, JSON.stringify(data));
+    } catch (e) {}
+  }
 }
 
 /**
@@ -93,6 +112,59 @@ export function cacheClear(key) {
       });
     } catch (e) {}
   }
+}
+
+const ADMIN_PRODUCTS_LOCAL_KEY = "admin_products_management_cache";
+
+export function getCachedAdminProducts() {
+  const mem = cacheGet("admin_products_management");
+  if (Array.isArray(mem) && mem.length > 0) return mem;
+  try {
+    const raw = localStorage.getItem(ADMIN_PRODUCTS_LOCAL_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {}
+  const publicCatalog = cacheGet("all_products_catalog");
+  if (Array.isArray(publicCatalog) && publicCatalog.length > 0) return publicCatalog;
+  return [];
+}
+
+export function setCachedAdminProducts(list) {
+  if (!Array.isArray(list)) return;
+  cacheSet("admin_products_management", list);
+  try {
+    localStorage.setItem(ADMIN_PRODUCTS_LOCAL_KEY, JSON.stringify(list));
+  } catch (e) {}
+}
+
+export function getAdminSectionCache(sectionKey) {
+  const mem = cacheGet(`admin_section_${sectionKey}`);
+  if (mem) return mem;
+  try {
+    const raw = localStorage.getItem(`etosm_admin_${sectionKey}`);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return null;
+}
+
+export function setAdminSectionCache(sectionKey, data) {
+  if (!data) return;
+  cacheSet(`admin_section_${sectionKey}`, data);
+  try {
+    localStorage.setItem(`etosm_admin_${sectionKey}`, JSON.stringify(data));
+  } catch (e) {}
+}
+
+export function clearAdminSectionCaches() {
+  try {
+    Object.keys(localStorage).forEach((k) => {
+      if (k.startsWith("etosm_admin_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (e) {}
 }
 
 /**

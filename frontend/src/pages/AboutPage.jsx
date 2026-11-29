@@ -4,6 +4,7 @@ import { ShieldCheck, Volume2, Leaf, Award, Target, Eye } from 'lucide-react';
 import { FaArrowRight, FaFingerprint, FaSnowflake, FaGlobe } from 'react-icons/fa';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import { applyPageSeoHead, removeSeoJsonLd } from '../utils/seoHead';
 import './AboutPage.css';
 
 // Assets
@@ -14,44 +15,30 @@ const AboutPage = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
 
-    // Dynamic SEO Meta Tags
-    document.title = "Electronic Components Supplier in India | EToSM";
+    applyPageSeoHead({
+      title: "Electronic Components Supplier in India | EToSM",
+      description:
+        "Get to know EToSM Technology, an electronic components supplier in India committed to product quality, customer support, and building lasting business relationships.",
+      keywords: "Electronic Components Supplier in India",
+      canonicalUrl: "https://etosmtechnology.in/about",
+      googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
+      siteName: "EToSM Technology",
+      ogUpdatedTime: "2026-11-28T10:45:54+05:30",
+      twitterTitle: "Electronic Components Supplier in India | EToSM",
+      collectionPageName: "About Us ETOSM Technology",
+      pageType: "AboutPage",
+      organizationType: ["ElectronicsStore", "Organization"],
+      placeId: "https://etosmtechnology.in/#place",
+      locationId: "https://etosmtechnology.in/#place",
+      webpageUrl: "https://etosmtechnology.in/about/",
+      primaryImageUrl: "https://etosmtechnology.in/logo1.png",
+      datePublished: "2026-06-11T14:59:29+05:30",
+      dateModified: "2026-11-28T10:45:54+05:30",
+    });
 
-    // Meta Description
-    let metaDesc = document.querySelector('meta[name="description"]');
-    if (!metaDesc) {
-      metaDesc = document.createElement("meta");
-      metaDesc.name = "description";
-      document.head.appendChild(metaDesc);
-    }
-    metaDesc.content =
-      "Get to know EToSM Technology, an electronic components supplier in India committed to product quality, customer support, and building lasting business relationships.";
-
-    // Meta Keywords (Primary Keyword)
-    let metaKeywords = document.querySelector('meta[name="keywords"]');
-    if (!metaKeywords) {
-      metaKeywords = document.createElement("meta");
-      metaKeywords.name = "keywords";
-      document.head.appendChild(metaKeywords);
-    }
-    metaKeywords.content = "Electronic Components Supplier in India";
-
-    // OpenGraph & Twitter Meta Tags
-    let ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.content = "Electronic Components Supplier in India | EToSM";
-
-    let ogDesc = document.querySelector('meta[property="og:description"]');
-    if (ogDesc)
-      ogDesc.content =
-        "Get to know EToSM Technology, an electronic components supplier in India committed to product quality, customer support, and building lasting business relationships.";
-
-    let twTitle = document.querySelector('meta[property="twitter:title"]');
-    if (twTitle) twTitle.content = "Electronic Components Supplier in India | EToSM";
-
-    let twDesc = document.querySelector('meta[property="twitter:description"]');
-    if (twDesc)
-      twDesc.content =
-        "Get to know EToSM Technology, an electronic components supplier in India committed to product quality, customer support, and building lasting business relationships.";
+    return () => {
+      removeSeoJsonLd();
+    };
   }, []);
 
   return (

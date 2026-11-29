@@ -34,10 +34,12 @@ import {
   Tag,
   Ban,
   Edit3,
-  FileX
+  FileX,
+  ArrowLeft
 } from "lucide-react";
 import { generateEtosmInvoicePdf, printEtosmInvoicePdf } from "../utils/invoicePdfGenerator";
 import { GST_STATES, detectPlaceOfSupply, isInterStateSupply } from "../utils/gstStates";
+import { cacheClear } from "../utils/dataCache";
 import AdminLayout from "./AdminLayout";
 import "./CreateInvoicePage.css";
 
@@ -119,6 +121,10 @@ const CreateInvoicePage = () => {
   const customerDropdownRef = useRef(null);
 
   // Invoice Meta State
+  const [editingInvoiceId, setEditingInvoiceId] = useState(null);
+  const [editingOrderSourceId, setEditingOrderSourceId] = useState("");
+  const [editingDocumentStatus, setEditingDocumentStatus] = useState("");
+  const [editingReturnPath, setEditingReturnPath] = useState(null);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [sourceOrderNumber, setSourceOrderNumber] = useState("");
   const [allowDuplicateOrder, setAllowDuplicateOrder] = useState(false);
@@ -137,6 +143,7 @@ const CreateInvoicePage = () => {
   const [placeOfSupply, setPlaceOfSupply] = useState("33 - Tamil Nadu");
   const [paymentMode, setPaymentMode] = useState("Bank Transfer");
   const [paymentStatus, setPaymentStatus] = useState("Paid");
+  const [paymentReference, setPaymentReference] = useState("");
   const [amountPaidInput, setAmountPaidInput] = useState("");
   const [deductStock, setDeductStock] = useState(true);
 
@@ -158,6 +165,7 @@ const CreateInvoicePage = () => {
     revisionReason: ""
   });
   const [savingRevision, setSavingRevision] = useState(false);
+  const [editRevisionReason, setEditRevisionReason] = useState("");
 
   // Customer Details State
   const [customer, setCustomer] = useState({
@@ -200,6 +208,10 @@ const CreateInvoicePage = () => {
 
   // Overall Invoice Adjustments
   const [shippingCharges, setShippingCharges] = useState(0);
+  const [shippingTaxInclusive, setShippingTaxInclusive] = useState(false);
+  const [shippingGstPercent, setShippingGstPercent] = useState(0);
+  const [shippingSacCode, setShippingSacCode] = useState("996812");
+  const [sourceOrderTotal, setSourceOrderTotal] = useState(0);
   const [overallDiscountType, setOverallDiscountType] = useState("percent");
   const [overallDiscountValue, setOverallDiscountValue] = useState(0);
   const [notes, setNotes] = useState(
@@ -247,8 +259,16 @@ const CreateInvoicePage = () => {
         });
         if (res.ok) {
           const data = await res.json();
-          if (data.duplicateOrder && data.orderExistingInvoice) {
-            setDuplicateOrderWarning(data.orderExistingInvoice);
+          const otherMatches = (data.duplicateOrder?.invoices || []).filter(
+            (inv) => inv._id !== editingInvoiceId
+          );
+          if (data.duplicateOrder && otherMatches.length > 0) {
+            setDuplicateOrderWarning({
+              ...data.duplicateOrder,
+              count: otherMatches.length,
+              invoices: otherMatches,
+              invoiceNumber: otherMatches[0].invoiceNumber
+            });
           } else {
             setDuplicateOrderWarning(null);
           }
@@ -258,7 +278,7 @@ const CreateInvoicePage = () => {
       }
     }, 450);
     return () => clearTimeout(timer);
-  }, [sourceOrderNumber, token]);
+  }, [sourceOrderNumber, token, editingInvoiceId]);
 
   // Auth & Initial Data Fetching
   useEffect(() => {
@@ -268,16 +288,21 @@ const CreateInvoicePage = () => {
       return;
     }
     loadInitialData();
-    generateInvoiceNumber();
+    if (!location.state?.editInvoice) {
+      generateInvoiceNumber();
+    }
   }, []);
 
   const loadInitialData = async () => {
     try {
       setLoadingInitial(true);
-      const [prodRes, custRes, settingsRes, quoteRes] = await Promise.all([
+      const [prodRes, offlineRes, custRes, settingsRes, quoteRes] = await Promise.all([
         fetch(`${API_BASE_URL}/admin/products-stats`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
+        fetch(`${API_BASE_URL}/admin/offline-products?activeOnly=true`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => null),
         fetch(`${API_BASE_URL}/admin/customers`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
@@ -287,16 +312,45 @@ const CreateInvoicePage = () => {
         })
       ]);
 
+      let mergedProducts = [];
       if (prodRes && prodRes.ok) {
         const prodData = await prodRes.json();
-        setProducts(Array.isArray(prodData) ? prodData : []);
+        mergedProducts = Array.isArray(prodData) ? prodData : [];
       } else {
         const fallbackRes = await fetch(`${API_BASE_URL}/products/all`).catch(() => null);
         if (fallbackRes && fallbackRes.ok) {
           const fb = await fallbackRes.json();
-          setProducts(Array.isArray(fb) ? fb : Array.isArray(fb.products) ? fb.products : []);
+          mergedProducts = Array.isArray(fb) ? fb : Array.isArray(fb.products) ? fb.products : [];
         }
       }
+
+      if (offlineRes && offlineRes.ok) {
+        const offData = await offlineRes.json();
+        const offList = Array.isArray(offData) ? offData : [];
+        const normalizedOffline = offList.map((op) => ({
+          _id: `offline-${op._id}`,
+          offlineProductId: op._id,
+          name: op.title,
+          productId: op.sku,
+          sku: op.sku,
+          hsn: op.hsn || "8507",
+          hsnCode: op.hsn || "8507",
+          category: op.category || "Offline",
+          unit: op.unit || "Units",
+          price: Number(op.sellingPrice) || 0,
+          gstPercent: Number(op.gstPercent ?? 18),
+          taxMode: op.taxMode === "inclusive" ? "inclusive" : "exclusive",
+          image: op.image || "",
+          description: "",
+          isOfflineProduct: true,
+          isVisible: false,
+          isPublished: false,
+          status: "unpublished",
+          stock: null
+        }));
+        mergedProducts = [...mergedProducts, ...normalizedOffline];
+      }
+      setProducts(mergedProducts);
       if (custRes.ok) {
         const custData = await custRes.json();
         const custList = Array.isArray(custData)
@@ -315,7 +369,7 @@ const CreateInvoicePage = () => {
           : [];
         setAvailableQuotations(qList);
       }
-      if (settingsRes && settingsRes.ok) {
+      if (settingsRes && settingsRes.ok && !location.state?.editInvoice?.bankDetails) {
         const sData = await settingsRes.json();
         if (sData) {
           setBankDetails((prev) => ({
@@ -666,6 +720,13 @@ const CreateInvoicePage = () => {
         gstin: ""
       });
       setCustomerSearch(billName);
+      const derivedOrderGstPct =
+        ord.gstPercent !== undefined && ord.gstPercent !== null
+          ? Number(ord.gstPercent)
+          : Number(ord.price) > 0 && Number(ord.tax) > 0
+          ? Math.round((Number(ord.tax) / Number(ord.price)) * 100)
+          : 18;
+
       if (ord.productName) {
         setItems([
           {
@@ -679,17 +740,151 @@ const CreateInvoicePage = () => {
             unitPrice: Math.max(0, Number(ord.price || ord.totalAmount) / Math.max(1, Number(ord.quantity) || 1)),
             discountType: "percent",
             discountValue: 0,
-            gstPercent: 18
+            gstPercent: derivedOrderGstPct
           }
         ]);
       }
+
+      const rawShipping = Number(ord.shippingCost ?? ord.shippingCharges ?? ord.shippingAmount ?? ord.deliveryCharge ?? 0) || 0;
+      const shipGstPct = ord.shippingGstPercent !== undefined && ord.shippingGstPercent !== null
+        ? Number(ord.shippingGstPercent)
+        : derivedOrderGstPct;
+      setShippingCharges(rawShipping);
+      setShippingTaxInclusive(rawShipping > 0);
+      setShippingGstPercent(rawShipping > 0 ? shipGstPct : 0);
+      setShippingSacCode(ord.shippingSacCode || "996812");
+      setSourceOrderTotal(Number(ord.totalAmount) || 0);
+
       if (ord.paymentMethod) {
         setPaymentMode(ord.paymentMethod.toUpperCase());
         setPaymentStatus("Paid");
         setPaymentTerms("Immediate");
         setDueDate(new Date().toISOString().split("T")[0]);
       }
-      showToast(`Prefilled from Order #${orderRef}`);
+      showToast(`Prefilled from Order #${orderRef}${rawShipping > 0 ? ` (Shipping ₹${rawShipping})` : ""}`);
+    }
+    if (location.state?.editInvoice) {
+      const inv = location.state.editInvoice;
+      const toDateInput = (val, fallback) => {
+        if (!val) return fallback;
+        const d = new Date(val);
+        return isNaN(d.getTime()) ? fallback : d.toISOString().split("T")[0];
+      };
+      const normalizePaymentMode = (mode) => {
+        const raw = (mode || "").trim();
+        const lower = raw.toLowerCase();
+        if (lower.includes("upi") || lower === "gpay") return "UPI / QR";
+        if (lower.includes("cash") || lower === "cod") return "Cash";
+        if (lower.includes("razorpay")) return "Razorpay";
+        if (lower.includes("cheque")) return "Cheque";
+        if (lower.includes("bank") || lower.includes("neft") || lower.includes("rtgs") || lower.includes("imps")) return "Bank Transfer";
+        return raw || "Bank Transfer";
+      };
+      const normalizeTerms = (term) => {
+        if (!term) return "Net 15";
+        if (term === "Due on Receipt") return "Immediate";
+        return PAYMENT_TERMS_OPTIONS.some((t) => t.id === term) ? term : "Custom";
+      };
+
+      const todayStr = new Date().toISOString().split("T")[0];
+      setActiveTab("create");
+      setEditingInvoiceId(inv.isFromOrder ? null : (inv._id || null));
+      setEditingOrderSourceId(inv.isFromOrder ? (inv.orderId || inv._id || "") : (inv.orderId || ""));
+      setEditingDocumentStatus(inv.documentStatus || "");
+      setEditingReturnPath(location.state.returnTo || "/admin/paid-invoices");
+      setEditRevisionReason("");
+      setDeductStock(false);
+
+      setInvoiceNumber(inv.invoiceNumber || "");
+      setInvoiceDate(toDateInput(inv.invoiceDate || inv.createdAt, todayStr));
+      setDueDate(toDateInput(inv.dueDate || inv.invoiceDate || inv.createdAt, todayStr));
+      setPaymentTerms(normalizeTerms(inv.paymentTerms));
+      setTaxPreference(inv.taxPreference === "inclusive" ? "inclusive" : "exclusive");
+      setPlaceOfSupply(inv.placeOfSupply || "33 - Tamil Nadu");
+      setPaymentMode(normalizePaymentMode(inv.paymentMode));
+      setPaymentStatus(inv.paymentStatus || "Paid");
+      setPaymentReference(inv.paymentReference || "");
+      setAmountPaidInput(
+        inv.amountPaid !== undefined && inv.amountPaid !== null ? String(inv.amountPaid) : ""
+      );
+      setSourceOrderNumber(inv.sourceOrderNumber || "");
+      setAllowDuplicateOrder(Boolean(inv.sourceOrderNumber));
+      setQuotationReference(inv.quotationReference || "");
+      setQuotationId(inv.quotationId || "");
+
+      setCustomer({
+        _id: inv.customerId || "",
+        name: inv.customerName || "",
+        phone: inv.customerPhone || "",
+        email: inv.customerEmail || "",
+        company: inv.customerCompany || "",
+        address: inv.customerAddress || "",
+        gstin: inv.customerGstin || ""
+      });
+      setCustomerSearch(inv.customerName || "");
+
+      const sameShipping = inv.shippingSameAsBilling !== false;
+      setShippingSameAsBilling(sameShipping);
+      setShippingDetails({
+        name: inv.shippingName || inv.customerName || "",
+        phone: inv.shippingPhone || inv.customerPhone || "",
+        company: inv.shippingCompany || inv.customerCompany || "",
+        address: inv.shippingAddress || inv.customerAddress || "",
+        gstin: inv.shippingGstin || inv.customerGstin || ""
+      });
+
+      if (Array.isArray(inv.items) && inv.items.length > 0) {
+        setItems(
+          inv.items.map((i, idx) => {
+            const discPct = Number(i.discountPercent) || 0;
+            const discAmt = Number(i.discountAmount) || 0;
+            const useFlat = discPct === 0 && discAmt > 0;
+            return {
+              id: i._id || `edit-item-${Date.now()}-${idx}`,
+              productId: i.productId || "",
+              productRef: i.productRef || "",
+              name: i.name || "",
+              description: i.description || "",
+              availableStock: null,
+              quantity: Math.max(1, Number(i.quantity) || 1),
+              unitPrice: Math.max(0, Number(i.enteredPrice ?? i.unitPrice) || 0),
+              isTaxInclusive:
+                i.isTaxInclusive !== undefined
+                  ? Boolean(i.isTaxInclusive)
+                  : inv.taxPreference === "inclusive",
+              discountType: useFlat ? "flat" : "percent",
+              discountValue: useFlat ? discAmt : discPct,
+              gstPercent: i.gstPercent !== undefined && i.gstPercent !== null ? Number(i.gstPercent) : 18
+            };
+          })
+        );
+      }
+
+      if (Number(inv.invoiceDiscountPercent) > 0) {
+        setOverallDiscountType("percent");
+        setOverallDiscountValue(Number(inv.invoiceDiscountPercent));
+      } else if (Number(inv.invoiceDiscountAmount) > 0) {
+        setOverallDiscountType("flat");
+        setOverallDiscountValue(Number(inv.invoiceDiscountAmount));
+      } else {
+        setOverallDiscountType("percent");
+        setOverallDiscountValue(0);
+      }
+
+      setShippingCharges(Number(inv.shippingCharges) || 0);
+      setShippingTaxInclusive(Boolean(inv.shippingTaxInclusive));
+      setShippingGstPercent(Number(inv.shippingGstPercent) || 0);
+      setShippingSacCode(inv.shippingSacCode || "996812");
+      setSourceOrderTotal(Number(inv.sourceOrderTotal) || 0);
+      setNotes(inv.notes || "");
+      if (inv.bankDetails) {
+        setBankDetails((prev) => ({
+          ...prev,
+          ...inv.bankDetails
+        }));
+      }
+
+      showToast(`Loaded Invoice #${inv.invoiceNumber} for editing`);
     }
   }, [location.state]);
 
@@ -709,21 +904,27 @@ const CreateInvoicePage = () => {
   // Add line item from product picker
   const handleAddProductFromCatalog = (prod) => {
     const unitPrice = Number(prod.price) || 0;
-    const gst = Number(prod.gstPercent) || 18;
-    const prodId = prod.sku ? `SKU-${prod.sku}` : (prod.productId ? prod.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${prod._id.toString().slice(-5).toUpperCase()}`);
+    const gst = prod.gstPercent !== undefined && prod.gstPercent !== null ? Number(prod.gstPercent) : 18;
+    const prodId = prod.isOfflineProduct
+      ? prod.sku
+      : (prod.sku ? `SKU-${prod.sku}` : (prod.productId ? prod.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${prod._id.toString().slice(-5).toUpperCase()}`));
 
-    const isUnpublished = prod.isVisible === false || prod.isPublished === false || prod.status === "unpublished" || prod.status === "draft";
+    const isUnpublished = prod.isOfflineProduct || prod.isVisible === false || prod.isPublished === false || prod.status === "unpublished" || prod.status === "draft";
+    const itemInclusive = prod.taxMode === "inclusive"
+      ? true
+      : (prod.taxMode === "exclusive" ? false : taxPreference === "inclusive");
+
     const newItem = {
       id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       productId: prodId,
-      productRef: prod._id,
+      productRef: prod.offlineProductId || prod._id,
       name: prod.name || "",
       description: prod.description || "",
       hsnCode: prod.hsnCode || prod.hsn || "",
-      availableStock: Number(prod.stock) || 0,
+      availableStock: prod.isOfflineProduct ? null : (Number(prod.stock) || 0),
       quantity: 1,
       unitPrice: unitPrice,
-      isTaxInclusive: taxPreference === "inclusive",
+      isTaxInclusive: itemInclusive,
       isUnpublished: isUnpublished,
       discountType: "percent",
       discountValue: 0,
@@ -899,7 +1100,32 @@ const CreateInvoicePage = () => {
 
     const netTaxable = Math.max(0, taxableSubtotal - extraDiscountAmt);
     const shipping = Math.max(0, Number(shippingCharges) || 0);
-    const unroundedTotal = netTaxable + totalTax + shipping;
+    const shipGstRate = Math.max(0, Number(shippingGstPercent) || 0);
+    let shippingTaxable = shipping;
+    let shippingTax = 0;
+
+    if (shipping > 0 && shipGstRate > 0) {
+      if (shippingTaxInclusive) {
+        shippingTaxable = Number((shipping / (1 + shipGstRate / 100)).toFixed(2));
+        shippingTax = Number((shipping - shippingTaxable).toFixed(2));
+      } else {
+        shippingTaxable = Number(shipping.toFixed(2));
+        shippingTax = Number(((shipping * shipGstRate) / 100).toFixed(2));
+      }
+    }
+
+    const shippingCgst = isInterState ? 0 : Number((shippingTax / 2).toFixed(2));
+    const shippingSgst = isInterState ? 0 : Number((shippingTax - shippingCgst).toFixed(2));
+    const shippingIgst = isInterState ? Number(shippingTax.toFixed(2)) : 0;
+
+    const totalTaxableWithShipping = netTaxable + (shipping > 0 && shipGstRate > 0 ? shippingTaxable : 0);
+    const totalTaxWithShipping = totalTax + shippingTax;
+    const finalCgst = cgstTotal + shippingCgst;
+    const finalSgst = sgstTotal + shippingSgst;
+    const finalIgst = igstTotal + shippingIgst;
+    const untaxedShippingOnly = shipping > 0 && shipGstRate === 0 ? shipping : 0;
+
+    const unroundedTotal = totalTaxableWithShipping + totalTaxWithShipping + untaxedShippingOnly;
     const roundedGrandTotal = Math.round(unroundedTotal);
     const roundOff = Number((roundedGrandTotal - unroundedTotal).toFixed(2));
 
@@ -909,17 +1135,25 @@ const CreateInvoicePage = () => {
       totalLineDiscount: Number(totalLineDiscount.toFixed(2)),
       extraDiscountAmt: Number(extraDiscountAmt.toFixed(2)),
       totalDiscount: Number((totalLineDiscount + extraDiscountAmt).toFixed(2)),
-      taxableSubtotal: Number(netTaxable.toFixed(2)),
-      totalTax: Number(totalTax.toFixed(2)),
-      cgstTotal: Number(cgstTotal.toFixed(2)),
-      sgstTotal: Number(sgstTotal.toFixed(2)),
-      igstTotal: Number(igstTotal.toFixed(2)),
+      taxableSubtotal: Number(totalTaxableWithShipping.toFixed(2)),
+      totalTax: Number(totalTaxWithShipping.toFixed(2)),
+      cgstTotal: Number(finalCgst.toFixed(2)),
+      sgstTotal: Number(finalSgst.toFixed(2)),
+      igstTotal: Number(finalIgst.toFixed(2)),
       shippingCharges: shipping,
+      shippingTaxInclusive,
+      shippingGstPercent: shipGstRate,
+      shippingTaxable: Number(shippingTaxable.toFixed(2)),
+      shippingTax: Number(shippingTax.toFixed(2)),
+      shippingCgst,
+      shippingSgst,
+      shippingIgst,
+      shippingSacCode: shippingSacCode || "996812",
       roundOff: roundOff,
       grandTotal: roundedGrandTotal,
       amountInWords: numberToWordsINR(roundedGrandTotal)
     };
-  }, [items, isInterState, overallDiscountType, overallDiscountValue, shippingCharges, taxPreference]);
+  }, [items, isInterState, overallDiscountType, overallDiscountValue, shippingCharges, shippingTaxInclusive, shippingGstPercent, shippingSacCode, taxPreference]);
 
   // Save Invoice to Database
   const handleSaveInvoice = async (quiet = false) => {
@@ -938,8 +1172,26 @@ const CreateInvoicePage = () => {
       return null;
     }
 
+    const isExistingInvoiceUpdate = Boolean(editingInvoiceId);
+    const requiresRevisionReason = Boolean(
+      isExistingInvoiceUpdate && String(editingDocumentStatus || "").toLowerCase() !== "draft"
+    );
+    if (requiresRevisionReason && !editRevisionReason.trim()) {
+      showToast("Mandatory: Enter a Revision Reason before updating an issued/paid invoice", "error");
+      return null;
+    }
+
     setSavingInvoice(true);
     try {
+      const computedDocStatus =
+        paymentStatus === "Cancelled"
+          ? "Cancelled"
+          : editingDocumentStatus === "Credited" || editingDocumentStatus === "Partially Credited"
+          ? editingDocumentStatus
+          : paymentStatus === "Paid"
+          ? "Settled"
+          : "Issued";
+
       const payload = {
         invoiceNumber: invoiceNumber,
         invoiceDate: invoiceDate,
@@ -962,13 +1214,17 @@ const CreateInvoicePage = () => {
         allowDuplicateOrder: allowDuplicateOrder,
         quotationReference: (quotationReference || "").trim(),
         quotationId: quotationId || "",
+        orderId: editingOrderSourceId || "",
         paymentMode: paymentMode,
         paymentStatus: paymentStatus,
+        paymentReference: paymentReference,
         paymentTerms: paymentTerms || "Net 15",
         taxPreference: taxPreference,
+        documentStatus: computedDocStatus,
+        status: computedDocStatus,
         amountPaid: paymentStatus === "Partially Paid" ? (Number(amountPaidInput) || 0) : (paymentStatus === "Paid" ? invoiceCalculations.grandTotal : 0),
         balanceAmount: paymentStatus === "Partially Paid" ? Math.max(0, invoiceCalculations.grandTotal - (Number(amountPaidInput) || 0)) : (paymentStatus === "Paid" ? 0 : invoiceCalculations.grandTotal),
-        deductStock: deductStock,
+        deductStock: isExistingInvoiceUpdate || Boolean(editingOrderSourceId) ? false : deductStock,
         items: validItems.map((i) => ({
           productId: i.productId,
           productRef: i.productRef,
@@ -999,14 +1255,30 @@ const CreateInvoicePage = () => {
         sgstTotal: invoiceCalculations.sgstTotal,
         igstTotal: invoiceCalculations.igstTotal,
         shippingCharges: invoiceCalculations.shippingCharges,
+        shippingTaxInclusive: invoiceCalculations.shippingTaxInclusive,
+        shippingGstPercent: invoiceCalculations.shippingGstPercent,
+        shippingTaxable: invoiceCalculations.shippingTaxable,
+        shippingTax: invoiceCalculations.shippingTax,
+        shippingCgst: invoiceCalculations.shippingCgst,
+        shippingSgst: invoiceCalculations.shippingSgst,
+        shippingIgst: invoiceCalculations.shippingIgst,
+        shippingSacCode: invoiceCalculations.shippingSacCode,
+        sourceOrderTotal: sourceOrderTotal,
+        revisionReason: editRevisionReason.trim(),
+        requireRevisionReason: requiresRevisionReason,
         roundOff: invoiceCalculations.roundOff,
         grandTotal: invoiceCalculations.grandTotal,
         notes: notes,
         bankDetails: bankDetails
       };
 
-      const res = await fetch(`${API_BASE_URL}/admin/invoices`, {
-        method: "POST",
+      const endpoint = isExistingInvoiceUpdate
+        ? `${API_BASE_URL}/admin/invoices/${editingInvoiceId}`
+        : `${API_BASE_URL}/admin/invoices`;
+      const method = isExistingInvoiceUpdate ? "PUT" : "POST";
+
+      const res = await fetch(endpoint, {
+        method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
@@ -1019,9 +1291,25 @@ const CreateInvoicePage = () => {
         throw new Error(data.message || "Failed to save invoice");
       }
 
+      cacheClear("admin_paid_invoices");
+      cacheClear("admin_pending_invoices");
+
+      const savedInvNum = data.invoice?.invoiceNumber || data.invoiceNumber || invoiceNumber;
       if (!quiet) {
-        showToast(`Invoice ${data.invoice?.invoiceNumber || data.invoiceNumber || invoiceNumber} saved successfully!`);
+        showToast(
+          isExistingInvoiceUpdate || editingOrderSourceId
+            ? `Invoice ${savedInvNum} updated successfully!`
+            : `Invoice ${savedInvNum} saved successfully!`
+        );
       }
+
+      if (editingReturnPath) {
+        setTimeout(() => {
+          navigate(editingReturnPath);
+        }, 650);
+        return data;
+      }
+
       fetchInvoicesHistory();
       generateInvoiceNumber();
       return data;
@@ -1084,6 +1372,14 @@ const CreateInvoicePage = () => {
           sgstTotal: invoiceCalculations.sgstTotal,
           igstTotal: invoiceCalculations.igstTotal,
           shippingCharges: invoiceCalculations.shippingCharges,
+          shippingTaxInclusive: invoiceCalculations.shippingTaxInclusive,
+          shippingGstPercent: invoiceCalculations.shippingGstPercent,
+          shippingTaxable: invoiceCalculations.shippingTaxable,
+          shippingTax: invoiceCalculations.shippingTax,
+          shippingCgst: invoiceCalculations.shippingCgst,
+          shippingSgst: invoiceCalculations.shippingSgst,
+          shippingIgst: invoiceCalculations.shippingIgst,
+          shippingSacCode: invoiceCalculations.shippingSacCode,
           roundOff: invoiceCalculations.roundOff,
           grandTotal: invoiceCalculations.grandTotal,
           amountInWords: invoiceCalculations.amountInWords,
@@ -1157,6 +1453,14 @@ const CreateInvoicePage = () => {
           sgstTotal: invoiceCalculations.sgstTotal,
           igstTotal: invoiceCalculations.igstTotal,
           shippingCharges: invoiceCalculations.shippingCharges,
+          shippingTaxInclusive: invoiceCalculations.shippingTaxInclusive,
+          shippingGstPercent: invoiceCalculations.shippingGstPercent,
+          shippingTaxable: invoiceCalculations.shippingTaxable,
+          shippingTax: invoiceCalculations.shippingTax,
+          shippingCgst: invoiceCalculations.shippingCgst,
+          shippingSgst: invoiceCalculations.shippingSgst,
+          shippingIgst: invoiceCalculations.shippingIgst,
+          shippingSacCode: invoiceCalculations.shippingSacCode,
           roundOff: invoiceCalculations.roundOff,
           grandTotal: invoiceCalculations.grandTotal,
           amountInWords: invoiceCalculations.amountInWords,
@@ -1193,6 +1497,12 @@ const CreateInvoicePage = () => {
   // Reset to New Blank Invoice
   const handleResetInvoice = () => {
     if (window.confirm("Start a new invoice? Unsaved changes will be cleared.")) {
+      setEditingInvoiceId(null);
+      setEditingOrderSourceId("");
+      setEditingDocumentStatus("");
+      setEditingReturnPath(null);
+      setPaymentReference("");
+      setDeductStock(true);
       handleClearCustomer();
       setItems([
         {
@@ -1210,6 +1520,10 @@ const CreateInvoicePage = () => {
         }
       ]);
       setShippingCharges(0);
+      setShippingTaxInclusive(false);
+      setShippingGstPercent(0);
+      setShippingSacCode("996812");
+      setSourceOrderTotal(0);
       setOverallDiscountValue(0);
       generateInvoiceNumber();
       showToast("New invoice initialized");
@@ -1360,19 +1674,30 @@ const CreateInvoicePage = () => {
         {/* Page Header */}
         <div className="inv-header">
           <div className="inv-header-left">
-            <span className="inv-module-tag">
-              <ShieldCheck size={12} /> Admin Module 2 • Invoicing
-            </span>
-            <h1>2. Create Invoice</h1>
+            <h1>
+              {editingInvoiceId || editingOrderSourceId
+                ? `Edit Invoice: ${invoiceNumber}`
+                : "Create Invoice"}
+            </h1>
             <p>
-              Select customers, add catalog products, adjust quantities, prices, discounts, and
-              automatically generate official tax-compliant invoices and downloadable vector PDFs.
+              {editingInvoiceId || editingOrderSourceId
+                ? "Modify customer details, items, prices, discounts, taxes, or payment status and click Update Invoice to save your changes."
+                : "Select customers, add catalog products, adjust quantities, prices, discounts, and automatically generate official tax-compliant invoices and downloadable vector PDFs."}
             </p>
           </div>
 
           <div className="inv-header-actions">
             {activeTab === "create" ? (
               <>
+                {editingReturnPath && (
+                  <button
+                    className="inv-btn inv-btn-secondary"
+                    onClick={() => navigate(editingReturnPath)}
+                    title="Return without saving"
+                  >
+                    <ArrowLeft size={15} /> Back to Paid Invoices
+                  </button>
+                )}
                 <button
                   className="inv-btn inv-btn-secondary"
                   onClick={() => setActiveTab("history")}
@@ -1392,7 +1717,12 @@ const CreateInvoicePage = () => {
                   onClick={() => handleSaveInvoice()}
                   disabled={savingInvoice}
                 >
-                  <Save size={15} /> {savingInvoice ? "Saving..." : "Save Invoice"}
+                  <Save size={15} />{" "}
+                  {savingInvoice
+                    ? "Saving..."
+                    : editingInvoiceId || editingOrderSourceId
+                    ? "Update Invoice"
+                    : "Save Invoice"}
                 </button>
                 <button
                   className="inv-btn inv-btn-primary"
@@ -1574,6 +1904,9 @@ const CreateInvoicePage = () => {
                     <option value="Cash">Cash On Delivery / Counter</option>
                     <option value="Razorpay">Razorpay Online Gateway</option>
                     <option value="Cheque">Bank Cheque</option>
+                    {!["Bank Transfer", "UPI / QR", "Cash", "Razorpay", "Cheque"].includes(paymentMode) && paymentMode && (
+                      <option value={paymentMode}>{paymentMode}</option>
+                    )}
                   </select>
                 </div>
 
@@ -2215,20 +2548,32 @@ const CreateInvoicePage = () => {
                   ></textarea>
                 </div>
 
-                {/* Stock Deduction Checkbox */}
-                <div className="inv-stock-deduct-option">
-                  <label className="inv-checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={deductStock}
-                      onChange={(e) => setDeductStock(e.target.checked)}
-                    />
-                    <span>
-                      <strong>Synchronize Inventory:</strong> Automatically deduct product stock
-                      upon saving this invoice.
-                    </span>
-                  </label>
+                <div className="inv-field" style={{ marginTop: "12px" }}>
+                  <label>Bank Reference / UTR Number (Optional)</label>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    placeholder="e.g. UTR3892018237 or NEFT Ref #12345"
+                  />
                 </div>
+
+                {/* Stock Deduction Checkbox (new invoices only) */}
+                {!(editingInvoiceId || editingOrderSourceId) && (
+                  <div className="inv-stock-deduct-option">
+                    <label className="inv-checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={deductStock}
+                        onChange={(e) => setDeductStock(e.target.checked)}
+                      />
+                      <span>
+                        <strong>Synchronize Inventory:</strong> Automatically deduct product stock
+                        upon saving this invoice.
+                      </span>
+                    </label>
+                  </div>
+                )}
               </div>
 
               {/* Right Column: Calculations Summary */}
@@ -2309,22 +2654,65 @@ const CreateInvoicePage = () => {
                   )}
 
                   {/* Shipping Charges */}
-                  <div className="inv-calc-row">
-                    <div className="shipping-label-group">
-                      <span>Shipping & Freight:</span>
-                      <input
-                        type="number"
-                        min="0"
-                        className="shipping-input"
-                        placeholder="0"
-                        value={shippingCharges || ""}
-                        onChange={(e) => setShippingCharges(e.target.value)}
-                      />
+                  <div className="inv-calc-row" style={{ flexDirection: "column", alignItems: "stretch", gap: "6px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                      <div className="shipping-label-group">
+                        <span>Shipping & Freight:</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          className="shipping-input"
+                          placeholder="0"
+                          value={shippingCharges || ""}
+                          onChange={(e) => setShippingCharges(e.target.value)}
+                        />
+                      </div>
+                      <span>
+                        ₹{invoiceCalculations.shippingCharges.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </span>
                     </div>
-                    <span>
-                      ₹{invoiceCalculations.shippingCharges.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                    </span>
+                    {Number(shippingCharges) > 0 && (
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "11px", color: "#475569", background: "#f8fafc", padding: "6px 8px", borderRadius: "6px", border: "1px solid #e2e8f0", flexWrap: "wrap" }}>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={shippingTaxInclusive}
+                            onChange={(e) => setShippingTaxInclusive(e.target.checked)}
+                          />
+                          <span>GST-Inclusive Freight</span>
+                        </label>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                          <span>GST %:</span>
+                          <select
+                            value={shippingGstPercent}
+                            onChange={(e) => setShippingGstPercent(Number(e.target.value))}
+                            style={{ padding: "2px 4px", borderRadius: "4px", border: "1px solid #cbd5e1", fontSize: "11px" }}
+                          >
+                            <option value={0}>0% (Exempt)</option>
+                            <option value={5}>5%</option>
+                            <option value={12}>12%</option>
+                            <option value={18}>18%</option>
+                            <option value={28}>28%</option>
+                          </select>
+                        </label>
+                        <span>
+                          SAC {shippingSacCode}: ₹{invoiceCalculations.shippingTaxable.toFixed(2)} + ₹{invoiceCalculations.shippingTax.toFixed(2)} GST
+                        </span>
+                      </div>
+                    )}
                   </div>
+
+                  {sourceOrderTotal > 0 && (
+                    <div className="inv-calc-row" style={{ fontSize: "11.5px", color: Math.abs(Math.round(sourceOrderTotal) - invoiceCalculations.grandTotal) <= 1 ? "#15803d" : "#b45309", background: Math.abs(Math.round(sourceOrderTotal) - invoiceCalculations.grandTotal) <= 1 ? "#f0fdf4" : "#fffbeb", padding: "6px 8px", borderRadius: "6px" }}>
+                      <span>Source Website Order Total: ₹{sourceOrderTotal.toFixed(2)}</span>
+                      <strong>
+                        {Math.abs(Math.round(sourceOrderTotal) - invoiceCalculations.grandTotal) <= 1
+                          ? "Reconciled ✓"
+                          : `Diff: ₹${(invoiceCalculations.grandTotal - sourceOrderTotal).toFixed(2)}`}
+                      </strong>
+                    </div>
+                  )}
 
                   {/* Round Off */}
                   {invoiceCalculations.roundOff !== 0 && (
@@ -2356,6 +2744,22 @@ const CreateInvoicePage = () => {
                   </div>
                 </div>
 
+                {/* Revision Reason for Existing Issued/Paid Invoice Edit */}
+                {editingInvoiceId && String(editingDocumentStatus || "").toLowerCase() !== "draft" && (
+                  <div className="inv-field" style={{ marginTop: "12px", marginBottom: "8px", padding: "10px 12px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px" }}>
+                    <label style={{ color: "#92400e", fontWeight: 700, fontSize: "12px", marginBottom: "6px", display: "block" }}>
+                      Mandatory Revision Reason (Audit Trail) *
+                    </label>
+                    <input
+                      type="text"
+                      value={editRevisionReason}
+                      onChange={(e) => setEditRevisionReason(e.target.value)}
+                      placeholder="e.g. Updated shipping charges / corrected GSTIN / item quantity"
+                      style={{ width: "100%", padding: "8px 10px", borderRadius: "6px", border: "1px solid #f59e0b", fontSize: "12.5px", boxSizing: "border-box" }}
+                    />
+                  </div>
+                )}
+
                 {/* Main Action Buttons */}
                 <div className="inv-summary-actions">
                   <button
@@ -2371,7 +2775,12 @@ const CreateInvoicePage = () => {
                       onClick={() => handleSaveInvoice()}
                       disabled={savingInvoice}
                     >
-                      <Save size={15} /> {savingInvoice ? "Saving..." : "Save Invoice"}
+                      <Save size={15} />{" "}
+                      {savingInvoice
+                        ? "Saving..."
+                        : editingInvoiceId || editingOrderSourceId
+                        ? "Update Invoice"
+                        : "Save Invoice"}
                     </button>
                     <button
                       className="inv-btn inv-btn-secondary"
@@ -2644,9 +3053,10 @@ const CreateInvoicePage = () => {
                   .map((p) => {
                     const price = Number(p.price) || 0;
                     const stock = Number(p.stock) || 0;
-                    const isUnpub = p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
-                    const prodId =
-                      p.sku ? `SKU-${p.sku}` : (p.productId ? p.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${p._id.toString().slice(-5).toUpperCase()}`);
+                    const isUnpub = p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
+                    const prodId = p.isOfflineProduct
+                      ? p.sku
+                      : (p.sku ? `SKU-${p.sku}` : (p.productId ? p.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${p._id.toString().slice(-5).toUpperCase()}`));
 
                     return (
                       <div
@@ -2656,7 +3066,7 @@ const CreateInvoicePage = () => {
                       >
                         <div className="inv-picker-thumb">
                           <img
-                            src={p.image ? `${API_BASE_URL}${p.image}` : "https://via.placeholder.com/60"}
+                            src={p.image ? (p.image.startsWith("http") ? p.image : `${API_BASE_URL}${p.image}`) : "https://via.placeholder.com/60"}
                             alt={p.name}
                             onError={(e) => (e.target.src = "https://via.placeholder.com/60")}
                           />
@@ -2666,7 +3076,11 @@ const CreateInvoicePage = () => {
                           <div className="inv-picker-top">
                             <span className="inv-prod-id-pill">{prodId}</span>
                             <span className="inv-cat-pill">{p.category || "General"}</span>
-                            {isUnpub ? (
+                            {p.isOfflineProduct ? (
+                              <span className="inv-pub-pill unpublished" title="Dedicated Offline / Internal Product Master">
+                                🔴 Offline SKU
+                              </span>
+                            ) : isUnpub ? (
                               <span className="inv-pub-pill unpublished" title="Unpublished / Hidden from public storefront - Available for Invoicing">
                                 🔴 Unpublished
                               </span>
@@ -2681,9 +3095,15 @@ const CreateInvoicePage = () => {
                             <span className="inv-picker-price">
                               ₹{price.toLocaleString("en-IN")}
                             </span>
-                            <span className={`inv-picker-stock ${stock > 0 ? "in" : "out"}`}>
-                              ● {stock > 0 ? `${stock} in stock` : "Out of stock"}
-                            </span>
+                            {p.isOfflineProduct ? (
+                              <span className="inv-picker-stock in">
+                                ● {p.taxMode === "inclusive" ? "Incl." : "Excl."} {p.gstPercent ?? 18}% GST
+                              </span>
+                            ) : (
+                              <span className={`inv-picker-stock ${stock > 0 ? "in" : "out"}`}>
+                                ● {stock > 0 ? `${stock} in stock` : "Out of stock"}
+                              </span>
+                            )}
                           </div>
                         </div>
 

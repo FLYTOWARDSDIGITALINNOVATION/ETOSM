@@ -16,6 +16,7 @@ import "./Contact.css";
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { useNavigate } from "react-router-dom";
+import { applyPageSeoHead, removeSeoJsonLd } from '../utils/seoHead';
 
 const Contact = () => {
   const navigate = useNavigate();
@@ -35,7 +36,32 @@ const Contact = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = "Contact EToSM Technology | Electronic Components & Power Solutions";
+
+    applyPageSeoHead({
+      title: "Contact EToSM Technology for Product Enquiries",
+      description:
+        "Contact EToSM Technology for electronic component enquiries, technical support and project requirements. Call or email our team for assistance today.",
+      keywords: "Contact EToSM Technology",
+      canonicalUrl: "https://etosmtechnology.in/contact",
+      googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
+      siteName: "EToSM Technology",
+      ogUpdatedTime: "2026-11-28T10:45:54+05:30",
+      twitterTitle: "Contact EToSM Technology for Product Enquiries",
+      collectionPageName: "Contact Us - ETOSM Technology",
+      pageType: "ContactPage",
+      organizationType: ["ElectronicsStore", "Organization"],
+      organizationName: "ETOSM Technology India",
+      placeId: "https://etosmtechnology.in/#place",
+      locationId: "https://etosmtechnology.in/#place",
+      webpageUrl: "https://etosmtechnology.in/contact",
+      primaryImageUrl: "https://etosmtechnology.in/logo1.png",
+      datePublished: "2026-06-11T14:59:29+05:30",
+      dateModified: "2026-11-28T10:45:54+05:30",
+    });
+
+    return () => {
+      removeSeoJsonLd();
+    };
   }, []);
 
   const handleChange = (e) => {
@@ -297,7 +323,7 @@ const Contact = () => {
             <div className="contact-map-frame">
               <iframe
                 title="EToSM Technology Office Location"
-                src="https://maps.google.com/maps?q=2%2F167%2C%20Merkukadu%2C%20Ramapuram%2C%20Tiruchengodu%2C%20Namakkal%2C%20Tamil%20Nadu%20637202&t=&z=14&ie=UTF8&iwloc=&output=embed"
+                src="https://maps.google.com/maps?q=ETOSM+Technology%2C+2%2F167%2C+Ramapuram%2C+Tiruchengode%2C+Tamil+Nadu+637202&t=&z=15&ie=UTF8&iwloc=&output=embed"
                 width="100%"
                 height="100%"
                 style={{ border: 0 }}
@@ -317,7 +343,7 @@ const Contact = () => {
                 We're always happy to discuss your requirements, answer your questions and explore how our electronic components and power solutions can help with your projects.
               </p>
               <a
-                href="https://www.google.com/maps/dir/?api=1&destination=2%2F167%2C+Merkukadu%2C+Ramapuram%2C+Tiruchengodu%2C+Namakkal%2C+Tamil+Nadu+637202"
+                href="https://www.google.com/maps/search/?api=1&query=ETOSM+Technology%2C+2%2F167%2C+Ramapuram%2C+Tiruchengode%2C+Tamil+Nadu+637202"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="contact-visit-cta"

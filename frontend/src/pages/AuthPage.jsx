@@ -23,6 +23,7 @@ const AuthPage = () => {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
 
   const navigate = useNavigate();
 
@@ -88,6 +89,7 @@ const AuthPage = () => {
     e.preventDefault();
     setError("");
     setSuccess("");
+    setLoggingIn(true);
 
     try {
       const res = await fetch(`${API_BASE_URL}/login`, {
@@ -100,6 +102,7 @@ const AuthPage = () => {
 
       if (!res.ok) {
         setError(data.message || "Login failed");
+        setLoggingIn(false);
         return;
       }
 
@@ -109,6 +112,7 @@ const AuthPage = () => {
       window.location.href = data.user.isAdmin ? "/admin" : "/";
     } catch (err) {
       setError("Server not reachable");
+      setLoggingIn(false);
     }
   };
 
@@ -282,8 +286,9 @@ const AuthPage = () => {
                     whileTap={{ scale: 0.98 }}
                     type="submit"
                     className="submit-btn"
+                    disabled={loggingIn}
                   >
-                    Login to Store
+                    {loggingIn ? "Logging in..." : "Login to Store"}
                   </motion.button>
                 </form>
               </motion.div>

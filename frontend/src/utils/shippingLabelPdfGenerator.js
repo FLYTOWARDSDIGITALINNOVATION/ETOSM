@@ -62,7 +62,8 @@ export function buildShippingLabelPdf(data = {}) {
   const receiverAddr2 = sanitizePdfText(line2 || 'post sothigaw, Madhubani, BIHAR 847240');
   const receiverPhone = sanitizePdfText(data.receiverPhone || '8080001850');
 
-  const trackingNo = sanitizePdfText(data.trackingNo || 'tv100045in');
+  const trackingNo = sanitizePdfText(data.trackingNo || '');
+  const courierName = sanitizePdfText(data.courierName || '');
 
   let stream = '';
   stream += '1 1 1 rg 0 0 432 288 re f\n';
@@ -83,8 +84,14 @@ export function buildShippingLabelPdf(data = {}) {
   }
   stream += `BT /F2 10 Tf 0 0 0 rg 1 0 0 1 17 61 Tm (PHONE: ${receiverPhone}) Tj ET\n`;
   stream += '0.82 0.82 0.82 RG 0.8 w 17 51 m 415 51 l S\n';
-  stream += 'BT /F1 8 Tf 0.35 0.35 0.35 rg 1 0 0 1 17 38 Tm (ARTICLE / TRACKING NO.) Tj ET\n';
-  stream += `BT /F2 15 Tf 0 0 0 rg 1 0 0 1 17 18 Tm (${trackingNo}) Tj ET\n`;
+  stream += 'BT /F1 8 Tf 0.35 0.35 0.35 rg 1 0 0 1 17 38 Tm (TRACKING NO.) Tj ET\n';
+  if (trackingNo) {
+    stream += `BT /F2 15 Tf 0 0 0 rg 1 0 0 1 17 18 Tm (${trackingNo}) Tj ET\n`;
+  }
+  if (courierName) {
+    stream += 'BT /F1 8 Tf 0.35 0.35 0.35 rg 1 0 0 1 260 38 Tm (COURIER) Tj ET\n';
+    stream += `BT /F2 12 Tf 0 0 0 rg 1 0 0 1 260 18 Tm (${courierName}) Tj ET\n`;
+  }
 
   const streamLen = stream.length;
 

@@ -7,6 +7,19 @@
   box-sizing: border-box;
 }
 
+.admin-settings-container.shipping-settings-centered {
+  max-width: 640px;
+  margin: 28px auto;
+}
+
+.admin-settings-container.shipping-settings-centered h2 {
+  text-align: center;
+}
+
+.admin-settings-container.shipping-settings-centered .settings-form {
+  padding: 32px 36px;
+}
+
 .admin-settings-container h2 {
   font-size: 26px;
   font-weight: 700;

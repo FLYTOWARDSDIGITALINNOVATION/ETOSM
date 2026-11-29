@@ -31,15 +31,15 @@ import {
   AlertCircle
 } from "lucide-react";
 import AdminLayout from "./AdminLayout";
+import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./AdminCustomersPage.css";
 
 const AdminCustomersPage = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  // State
-  const [customers, setCustomers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // State (instant from cache so page renders without spinner)
+  const [customers, setCustomers] = useState(() => getAdminSectionCache("customers")?.items || []);
   const [searchTerm, setSearchTerm] = useState("");
   const [typeFilter, setTypeFilter] = useState("all"); // "all", "custom", "registered", "guest"
   const [sortBy, setSortBy] = useState("spent-desc");
@@ -84,19 +84,18 @@ const AdminCustomersPage = () => {
   // Fetch Customers
   const fetchCustomers = async () => {
     try {
-      setLoading(true);
       const res = await fetch(`${API_BASE_URL}/admin/customers`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
       if (!res.ok) throw new Error(`Failed to load customers (${res.status})`);
       const data = await res.json();
-      setCustomers(Array.isArray(data.customers) ? data.customers : []);
+      const list = Array.isArray(data.customers) ? data.customers : [];
+      setCustomers(list);
+      setAdminSectionCache("customers", { items: list });
     } catch (err) {
       console.error("Error loading customers:", err);
       showToast("Error loading customers data", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -378,7 +377,7 @@ const AdminCustomersPage = () => {
         <div className="customers-page-header">
           <div className="header-title-box">
             <span className="customers-eyebrow">ACCOUNTS & DIRECTORY</span>
-            <h1>6. Customer Management</h1>
+            <h1>Customer Management</h1>
             <p>
               Add, view, and manage customer details. Store customer name, mobile number, and address. Select saved customers while creating invoices and quotations.
             </p>
@@ -508,12 +507,7 @@ const AdminCustomersPage = () => {
 
         {/* Customer Directory Table */}
         <div className="customers-table-container">
-          {loading ? (
-            <div className="customers-loading">
-              <div className="c-spinner"></div>
-              <p>Loading customer accounts & addresses...</p>
-            </div>
-          ) : filteredCustomers.length === 0 ? (
+          {filteredCustomers.length === 0 ? (
             <div className="customers-empty">
               <Users size={52} color="#94a3b8" />
               <h3>No Customers Found</h3>
@@ -528,171 +522,306 @@ const AdminCustomersPage = () => {
               </button>
             </div>
           ) : (
-            <div className="customers-table-scroll">
-              <table className="customers-table">
-                <thead>
-                  <tr>
-                    <th className="col-customer">CUSTOMER & COMPANY</th>
-                    <th className="col-mobile">MOBILE NUMBER</th>
-                    <th className="col-address">FULL ADDRESS & LOCATION</th>
-                    <th className="col-email">EMAIL & GSTIN</th>
-                    <th className="col-purchases" style={{ textAlign: "right" }}>PURCHASES</th>
-                    <th className="col-type">ACCOUNT</th>
-                    <th className="col-actions" style={{ textAlign: "center" }}>ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredCustomers.map((c) => {
-                    const formattedPhone = formatPhoneNumber(c.phone);
-                    const waPhone = getWaPhone(c.phone);
-                    const fullAddress = formatFullAddress(c);
+            <>
+              <div className="customers-table-scroll">
+                <table className="customers-table">
+                  <thead>
+                    <tr>
+                      <th className="col-customer">CUSTOMER & COMPANY</th>
+                      <th className="col-mobile">MOBILE NUMBER</th>
+                      <th className="col-address">FULL ADDRESS & LOCATION</th>
+                      <th className="col-email">EMAIL & GSTIN</th>
+                      <th className="col-purchases" style={{ textAlign: "right" }}>PURCHASES</th>
+                      <th className="col-type">ACCOUNT</th>
+                      <th className="col-actions" style={{ textAlign: "center" }}>ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCustomers.map((c) => {
+                      const formattedPhone = formatPhoneNumber(c.phone);
+                      const waPhone = getWaPhone(c.phone);
+                      const fullAddress = formatFullAddress(c);
 
-                    return (
-                      <tr key={c._id || c.email}>
-                        {/* 1. Name & Company */}
-                        <td className="col-customer">
-                          <div className="customer-name-block">
-                            <div className={`cust-avatar ${c.isCustom ? "custom-client" : c.isRegistered ? "registered-client" : "guest-client"}`}>
-                              {getInitials(c.name)}
+                      return (
+                        <tr key={c._id || c.email}>
+                          {/* 1. Name & Company */}
+                          <td className="col-customer">
+                            <div className="customer-name-block">
+                              <div className={`cust-avatar ${c.isCustom ? "custom-client" : c.isRegistered ? "registered-client" : "guest-client"}`}>
+                                {getInitials(c.name)}
+                              </div>
+                              <div className="cust-text">
+                                <strong className="name-bold">{c.name}</strong>
+                                {c.company && (
+                                  <span className="company-text">
+                                    <Building size={11} /> {c.company}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            <div className="cust-text">
-                              <strong className="name-bold">{c.name}</strong>
-                              {c.company && (
-                                <span className="company-text">
-                                  <Building size={11} /> {c.company}
-                                </span>
+                          </td>
+
+                          {/* 2. Mobile Number (Uniform Tabular Alignment) */}
+                          <td className="col-mobile">
+                            <div className="mobile-cell">
+                              {formattedPhone ? (
+                                <>
+                                  <a href={`tel:${formattedPhone}`} className="phone-link" title={`Call ${c.name}`}>
+                                    <Phone size={12} className="phone-icon" />
+                                    <span className="phone-digits">{formattedPhone}</span>
+                                  </a>
+                                  {waPhone && (
+                                    <a
+                                      href={`https://wa.me/${waPhone}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="whatsapp-quick-btn"
+                                      title="Chat on WhatsApp"
+                                    >
+                                      <MessageCircle size={13} />
+                                    </a>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="empty-text">No mobile</span>
                               )}
                             </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* 2. Mobile Number (Uniform Tabular Alignment) */}
-                        <td className="col-mobile">
-                          <div className="mobile-cell">
-                            {formattedPhone ? (
-                              <>
-                                <a href={`tel:${formattedPhone}`} className="phone-link" title={`Call ${c.name}`}>
-                                  <Phone size={12} className="phone-icon" />
-                                  <span className="phone-digits">{formattedPhone}</span>
+                          {/* 3. Full Address & Location (Complete view without truncation) */}
+                          <td className="col-address">
+                            <div className="address-cell">
+                              {fullAddress ? (
+                                <div className="address-text">
+                                  <MapPin size={13} className="pin-icon" />
+                                  <span className="address-full-string">{fullAddress}</span>
+                                </div>
+                              ) : (
+                                <span className="empty-text">No address stored</span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* 4. Email & GSTIN */}
+                          <td className="col-email">
+                            <div className="meta-email-cell">
+                              {c.email ? (
+                                <a href={`mailto:${c.email}`} className="email-link" title={c.email}>
+                                  <Mail size={11} />
+                                  <span className="email-text-wrap">{c.email}</span>
                                 </a>
-                                {waPhone && (
-                                  <a
-                                    href={`https://wa.me/${waPhone}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="whatsapp-quick-btn"
-                                    title="Chat on WhatsApp"
-                                  >
-                                    <MessageCircle size={13} />
-                                  </a>
-                                )}
-                              </>
-                            ) : (
-                              <span className="empty-text">No mobile</span>
-                            )}
-                          </div>
-                        </td>
+                              ) : (
+                                <span className="empty-text">No email</span>
+                              )}
+                              {c.gstin && (
+                                <span className="gstin-badge">GST: {c.gstin}</span>
+                              )}
+                            </div>
+                          </td>
 
-                        {/* 3. Full Address & Location (Complete view without truncation) */}
-                        <td className="col-address">
-                          <div className="address-cell">
-                            {fullAddress ? (
-                              <div className="address-text">
-                                <MapPin size={13} className="pin-icon" />
-                                <span className="address-full-string">{fullAddress}</span>
-                              </div>
-                            ) : (
-                              <span className="empty-text">No address stored</span>
-                            )}
-                          </div>
-                        </td>
+                          {/* 5. Purchases */}
+                          <td className="col-purchases" style={{ textAlign: "right" }}>
+                            <div className="purchases-cell">
+                              <strong className="spent-text">
+                                ₹{Number(c.totalSpent || 0).toLocaleString("en-IN")}
+                              </strong>
+                              <span className="order-count-pill">
+                                {c.orderCount || 0} order{c.orderCount !== 1 ? "s" : ""}
+                              </span>
+                            </div>
+                          </td>
 
-                        {/* 4. Email & GSTIN */}
-                        <td className="col-email">
-                          <div className="meta-email-cell">
-                            {c.email ? (
-                              <a href={`mailto:${c.email}`} className="email-link" title={c.email}>
-                                <Mail size={11} />
-                                <span className="email-text-wrap">{c.email}</span>
-                              </a>
-                            ) : (
-                              <span className="empty-text">No email</span>
-                            )}
-                            {c.gstin && (
-                              <span className="gstin-badge">GST: {c.gstin}</span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* 5. Purchases */}
-                        <td className="col-purchases" style={{ textAlign: "right" }}>
-                          <div className="purchases-cell">
-                            <strong className="spent-text">
-                              ₹{Number(c.totalSpent || 0).toLocaleString("en-IN")}
-                            </strong>
-                            <span className="order-count-pill">
-                              {c.orderCount || 0} order{c.orderCount !== 1 ? "s" : ""}
+                          {/* 6. Account Type */}
+                          <td className="col-type">
+                            <span className={`type-badge ${c.isCustom ? "saved" : c.isRegistered ? "registered" : "guest"}`}>
+                              {c.isCustom ? "Saved Client" : c.isRegistered ? "Registered" : "Guest"}
                             </span>
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* 6. Account Type */}
-                        <td className="col-type">
-                          <span className={`type-badge ${c.isCustom ? "saved" : c.isRegistered ? "registered" : "guest"}`}>
-                            {c.isCustom ? "Saved Client" : c.isRegistered ? "Registered" : "Guest"}
+                          {/* 7. Actions (Neat, aligned icon buttons in one view) */}
+                          <td className="col-actions">
+                            <div className="table-actions-row">
+                              <button
+                                className="action-icon invoice"
+                                onClick={() => navigate("/admin/create-invoice", { state: { customer: c } })}
+                                title="Create Invoice for this Customer"
+                              >
+                                <Receipt size={14} />
+                              </button>
+
+                              <button
+                                className="action-icon quote"
+                                onClick={() => navigate("/admin/quotations", { state: { customer: c } })}
+                                title="Create Quotation for this Customer"
+                              >
+                                <FileCheck size={14} />
+                              </button>
+
+                              <button
+                                className="action-icon edit"
+                                onClick={() => handleOpenEditModal(c)}
+                                title="Edit Customer Details"
+                              >
+                                <Edit3 size={14} />
+                              </button>
+
+                              <button
+                                className="action-icon view"
+                                onClick={() => setSelectedCustomer(c)}
+                                title="View Full Profile"
+                              >
+                                <Eye size={14} />
+                              </button>
+
+                              <button
+                                className="action-icon delete"
+                                onClick={() => handleDeleteCustomer(c)}
+                                title="Delete Customer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card / Box View */}
+              <div className="customers-mobile-cards">
+                {filteredCustomers.map((c) => {
+                  const formattedPhone = formatPhoneNumber(c.phone);
+                  const waPhone = getWaPhone(c.phone);
+                  const fullAddress = formatFullAddress(c);
+
+                  return (
+                    <div key={`mob-${c._id || c.email}`} className="customer-mobile-card">
+                      <div className="cm-card-header">
+                        <div className="customer-name-block" style={{ minWidth: 0, flex: 1 }}>
+                          <div className={`cust-avatar ${c.isCustom ? "custom-client" : c.isRegistered ? "registered-client" : "guest-client"}`}>
+                            {getInitials(c.name)}
+                          </div>
+                          <div className="cust-text" style={{ minWidth: 0 }}>
+                            <strong className="name-bold" style={{ wordBreak: "break-word" }}>{c.name}</strong>
+                            {c.company && (
+                              <span className="company-text">
+                                <Building size={11} /> {c.company}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className={`type-badge ${c.isCustom ? "saved" : c.isRegistered ? "registered" : "guest"}`}>
+                          {c.isCustom ? "Saved Client" : c.isRegistered ? "Registered" : "Guest"}
+                        </span>
+                      </div>
+
+                      <div className="cm-card-details">
+                        <div className="cm-detail-row">
+                          {formattedPhone ? (
+                            <div className="mobile-cell" style={{ flexWrap: "wrap" }}>
+                              <a href={`tel:${formattedPhone}`} className="phone-link">
+                                <Phone size={12} className="phone-icon" />
+                                <span className="phone-digits">{formattedPhone}</span>
+                              </a>
+                              {waPhone && (
+                                <a
+                                  href={`https://wa.me/${waPhone}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="whatsapp-quick-btn"
+                                  title="Chat on WhatsApp"
+                                >
+                                  <MessageCircle size={13} />
+                                </a>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="empty-text">No mobile</span>
+                          )}
+                        </div>
+
+                        {c.email && (
+                          <div className="cm-detail-row">
+                            <a href={`mailto:${c.email}`} className="email-link">
+                              <Mail size={11} />
+                              <span className="email-text-wrap" style={{ wordBreak: "break-all" }}>{c.email}</span>
+                            </a>
+                          </div>
+                        )}
+
+                        {c.gstin && (
+                          <div className="cm-detail-row">
+                            <span className="gstin-badge">GST: {c.gstin}</span>
+                          </div>
+                        )}
+
+                        <div className="cm-detail-row">
+                          {fullAddress ? (
+                            <div className="address-text">
+                              <MapPin size={13} className="pin-icon" />
+                              <span className="address-full-string">{fullAddress}</span>
+                            </div>
+                          ) : (
+                            <span className="empty-text">No address stored</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="cm-card-footer">
+                        <div className="cm-purchases-summary">
+                          <strong className="spent-text">
+                            ₹{Number(c.totalSpent || 0).toLocaleString("en-IN")}
+                          </strong>
+                          <span className="order-count-pill">
+                            {c.orderCount || 0} order{c.orderCount !== 1 ? "s" : ""}
                           </span>
-                        </td>
+                        </div>
 
-                        {/* 7. Actions (Neat, aligned icon buttons in one view) */}
-                        <td className="col-actions">
-                          <div className="table-actions-row">
-                            <button
-                              className="action-icon invoice"
-                              onClick={() => navigate("/admin/create-invoice", { state: { customer: c } })}
-                              title="Create Invoice for this Customer"
-                            >
-                              <Receipt size={14} />
-                            </button>
-
-                            <button
-                              className="action-icon quote"
-                              onClick={() => navigate("/admin/quotations", { state: { customer: c } })}
-                              title="Create Quotation for this Customer"
-                            >
-                              <FileCheck size={14} />
-                            </button>
-
-                            <button
-                              className="action-icon edit"
-                              onClick={() => handleOpenEditModal(c)}
-                              title="Edit Customer Details"
-                            >
-                              <Edit3 size={14} />
-                            </button>
-
-                            <button
-                              className="action-icon view"
-                              onClick={() => setSelectedCustomer(c)}
-                              title="View Full Profile"
-                            >
-                              <Eye size={14} />
-                            </button>
-
-                            <button
-                              className="action-icon delete"
-                              onClick={() => handleDeleteCustomer(c)}
-                              title="Delete Customer"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        <div className="table-actions-row cm-actions">
+                          <button
+                            className="action-icon invoice"
+                            onClick={() => navigate("/admin/create-invoice", { state: { customer: c } })}
+                            title="Create Invoice"
+                          >
+                            <Receipt size={14} />
+                          </button>
+                          <button
+                            className="action-icon quote"
+                            onClick={() => navigate("/admin/quotations", { state: { customer: c } })}
+                            title="Create Quotation"
+                          >
+                            <FileCheck size={14} />
+                          </button>
+                          <button
+                            className="action-icon edit"
+                            onClick={() => handleOpenEditModal(c)}
+                            title="Edit Customer"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                          <button
+                            className="action-icon view"
+                            onClick={() => setSelectedCustomer(c)}
+                            title="View Profile"
+                          >
+                            <Eye size={14} />
+                          </button>
+                          <button
+                            className="action-icon delete"
+                            onClick={() => handleDeleteCustomer(c)}
+                            title="Delete Customer"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
 

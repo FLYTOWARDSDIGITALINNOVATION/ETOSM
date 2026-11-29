@@ -1142,9 +1142,48 @@
   }
 
   .customer-kpis-grid {
-    grid-template-columns: 1fr !important;
-    gap: 12px;
-    margin-bottom: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .kpi-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px 11px;
+    gap: 8px;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .kpi-icon-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  .kpi-info {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .kpi-label {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .kpi-val {
+    font-size: 17px;
+    word-break: break-word;
+  }
+
+  .kpi-sub {
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+
+  .customers-filter-card {
+    padding: 12px;
   }
 
   .form-grid-2,
@@ -1158,10 +1197,91 @@
   }
 
   .search-wrap {
-    min-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .customers-table-container {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .customers-table-scroll {
+    display: none;
+  }
+
+  .customers-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .customer-mobile-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .cm-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .cm-card-details {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .cm-detail-row {
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  .cm-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 9px;
+    border-top: 1px solid #f1f5f9;
+  }
+
+  .cm-purchases-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cm-actions {
+    flex-wrap: wrap;
   }
 
   .profile-details-strip {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Desktop keeps table visible and hides mobile cards */
+@media (min-width: 769px) {
+  .customers-mobile-cards {
+    display: none;
   }
 }

@@ -1,7 +1,7 @@
 import API_BASE_URL from '../apiConfig';
 import React, { useState, useEffect } from 'react';
 import { useCart } from "../context/CartContext";
-import { ChevronLeft, Lock, FileText } from 'lucide-react';
+import { ChevronLeft, Lock, FileText, ShieldCheck, X } from 'lucide-react';
 import { useNavigate, useLocation } from "react-router-dom";
 import OrderReceipt from '../components/OrderReceipt';
 import { detectPlaceOfSupply } from "../utils/gstStates";
@@ -39,9 +39,12 @@ const Checkout = () => {
   const [selectedPayment, setSelectedPayment] = useState('razorpay');
   const [showReceipt, setShowReceipt] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [agreeOrderDetails, setAgreeOrderDetails] = useState(false);
   const [useExistingAddress, setUseExistingAddress] = useState(previousAddresses.length > 0);
   const [selectedPreviousAddress, setSelectedPreviousAddress] = useState(previousAddresses.length > 0 ? 0 : null);
-  const [storeSettings, setStoreSettings] = useState({ standardShippingPrice: 0, expressShippingPrice: 9.99 });
+  const [storeSettings, setStoreSettings] = useState({ standardShippingPrice: 0 });
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -50,8 +53,7 @@ const Checkout = () => {
         if (res.ok) {
           const data = await res.json();
           setStoreSettings({
-            standardShippingPrice: data.standardShippingPrice ?? 0,
-            expressShippingPrice: data.expressShippingPrice ?? 9.99
+            standardShippingPrice: data.standardShippingPrice ?? 0
           });
         }
       } catch (err) {
@@ -120,15 +122,14 @@ const Checkout = () => {
 
   // Calculations
   const subtotal = checkoutItems.reduce((acc, item) => acc + item.price * item.qty, 0);
-  const shippingCosts = { standard: storeSettings.standardShippingPrice, express: storeSettings.expressShippingPrice };
-  const shippingCost = shippingCosts[selectedShipping];
+  const shippingCost = Number(storeSettings.standardShippingPrice || 0);
   const tax = checkoutItems.reduce(
     (acc, item) => acc + (Number(item.price) * Number(item.qty) * (Number(item.gstPercent !== undefined ? item.gstPercent : 18) / 100)),
     0
   );
   const total = subtotal + tax + shippingCost;
 
-  const handlePlaceOrder = async () => {
+  const handlePlaceOrder = () => {
     if (!user) {
       setShowLoginModal(true);
       return;
@@ -154,6 +155,12 @@ const Checkout = () => {
       localStorage.setItem(`addresses_${user.email}`, JSON.stringify(addresses));
     }
 
+    setAgreeTerms(false);
+    setAgreeOrderDetails(false);
+    setShowTermsModal(true);
+  };
+
+  const proceedToRazorpayPayment = async () => {
     const placeDatabaseOrder = async (paymentDetails = {}) => {
       try {
         const activeBilling = billingSameAsShipping ? shippingInfo : billingInfo;
@@ -638,22 +645,6 @@ const Checkout = () => {
                     {storeSettings.standardShippingPrice === 0 ? 'FREE' : `₹${storeSettings.standardShippingPrice.toFixed(2)}`}
                   </span>
                 </label>
-
-                <label className={`method-option ${selectedShipping === 'express' ? 'active' : ''}`}>
-                  <input
-                    type="radio"
-                    name="shipping"
-                    onChange={() => setSelectedShipping('express')}
-                    checked={selectedShipping === 'express'}
-                  />
-                  <span className="custom-radio"></span>
-                  <div className="method-details">
-                    <span className="method-title">Express Shipping <span className="method-time">2-3 business days</span></span>
-                  </div>
-                  <span className="method-price">₹{storeSettings.expressShippingPrice.toFixed(2)}</span>
-                </label>
-
-
               </div>
             </section>
 
@@ -770,6 +761,104 @@ const Checkout = () => {
           items={checkoutItems}
           onClose={() => setShowReceipt(false)}
         />
+      )}
+
+      {showTermsModal && (
+        <div className="terms-modal-overlay" onClick={() => setShowTermsModal(false)}>
+          <div className="terms-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="terms-modal-header">
+              <div className="terms-modal-title">
+                <ShieldCheck size={20} color="#d90429" />
+                <h3>Terms & Conditions</h3>
+              </div>
+              <button
+                type="button"
+                className="terms-modal-close"
+                onClick={() => setShowTermsModal(false)}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="terms-modal-body">
+              <div className="terms-scroll-box">
+                <h4>OVERVIEW</h4>
+                <p>
+                  By accessing or using our site and/or purchasing products or services from us, you engage in our “Service” and agree to be bound by these Terms of Service (“Terms”), including all additional terms, conditions, and policies referenced herein or available via hyperlink. These Terms apply to all users of the site, including but not limited to browsers, vendors, customers, merchants, and content contributors.
+                </p>
+                <p>
+                  Please read these Terms of Service carefully before accessing or using our website. By accessing or using any part of the site, you agree to be bound by these Terms of Service. If you do not agree to all the terms and conditions of this agreement, then you may not access the website or use any services. If these Terms of Service are considered an offer, acceptance is expressly limited to these Terms of Service.
+                </p>
+                <p>
+                  Any new features or tools which are added to the current store shall also be subject to the Terms of Service. You can review the most current version of the Terms of Service at any time on this page. We reserve the right to update, change or replace any part of these Terms of Service by posting updates and/or changes to our website. It is your responsibility to check this page periodically for changes. Your continued use of or access to the website following the posting of any changes constitutes acceptance of those changes.
+                </p>
+
+                <h4>MODIFICATIONS TO THE SERVICE AND PRICES</h4>
+                <p>
+                  Prices for our products are subject to change without notice. We reserve the right at any time to modify or discontinue the Service (or any part or content thereof) without notice at any time. We shall not be liable to you or to any third-party for any modification, price change, suspension or discontinuance of the Service.
+                </p>
+
+                <h4>PERSONAL INFORMATION</h4>
+                <p>
+                  Your submission of personal information through the store is governed by our Privacy Policy.
+                </p>
+
+                <h4>ACCURACY OF BILLING AND ACCOUNT INFORMATION</h4>
+                <p>
+                  We reserve the right to refuse any order you place with us. We may, in our sole discretion, limit or cancel quantities purchased per person, per household or per order. These restrictions may include orders placed by or under the same customer account, the same credit card, and/or orders that use the same billing and/or shipping address. In the event that we make a change to or cancel an order, we may attempt to notify you by contacting the e-mail and/or billing address/phone number provided at the time the order was made. We reserve the right to limit or prohibit orders that, in our sole judgment, appear to be placed by dealers, resellers or distributors.
+                </p>
+                <p>
+                  You agree to provide current, complete and accurate purchase and account information for all purchases made at our store. You agree to promptly update your account and other information, including your email address and credit card numbers and expiration dates, so that we can complete your transactions and contact you as needed.
+                </p>
+                <p>
+                  For more detail, please review our Returns Policy.
+                </p>
+              </div>
+
+              <div className="terms-checkbox-group">
+                <label className="terms-check-item">
+                  <input
+                    type="checkbox"
+                    checked={agreeTerms}
+                    onChange={(e) => setAgreeTerms(e.target.checked)}
+                  />
+                  <span>I have read and agree to all the Terms & Conditions of EToSM Technology.</span>
+                </label>
+
+                <label className="terms-check-item">
+                  <input
+                    type="checkbox"
+                    checked={agreeOrderDetails}
+                    onChange={(e) => setAgreeOrderDetails(e.target.checked)}
+                  />
+                  <span>I confirm that my shipping, billing, and contact details are accurate and authorize Razorpay payment.</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="terms-modal-footer">
+              <button
+                type="button"
+                className="terms-btn-cancel"
+                onClick={() => setShowTermsModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="terms-btn-ok"
+                disabled={!(agreeTerms && agreeOrderDetails)}
+                onClick={() => {
+                  setShowTermsModal(false);
+                  proceedToRazorpayPayment();
+                }}
+              >
+                Proceed to Pay
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showLoginModal && (

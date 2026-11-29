@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import API_BASE_URL from "../apiConfig";
+import { cacheGet, setCachedAdminProducts, getAdminSectionCache, setAdminSectionCache, clearAdminSectionCaches } from "../utils/dataCache";
 import {
   Menu,
   X,
@@ -45,6 +47,149 @@ const AdminLayout = ({ children }) => {
     }
   }, [location.pathname]);
 
+  // Silently pre-warm admin dashboard & products cache for instant navigation
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+
+    if (!cacheGet("admin_products_management")) {
+      fetch(`${API_BASE_URL}/admin/products-stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (Array.isArray(data)) {
+            setCachedAdminProducts(data);
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!localStorage.getItem("admin_dashboard_cache")) {
+      fetch(`${API_BASE_URL}/admin/dashboard-stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.stats) {
+            try {
+              localStorage.setItem(
+                "admin_dashboard_cache",
+                JSON.stringify({ data, timestamp: Date.now() })
+              );
+            } catch (e) {}
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("paid_invoices")) {
+      fetch(`${API_BASE_URL}/admin/invoices/paid?sort=newest`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.invoices)) {
+            setAdminSectionCache("paid_invoices", {
+              items: data.invoices,
+              stats: data.stats || null,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("pending_invoices")) {
+      fetch(`${API_BASE_URL}/admin/invoices/pending?sort=dueDate_asc`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.invoices)) {
+            setAdminSectionCache("pending_invoices", {
+              items: data.invoices,
+              stats: data.stats || null,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("quotations")) {
+      fetch(`${API_BASE_URL}/admin/quotations?sort=newest`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.quotations)) {
+            setAdminSectionCache("quotations", {
+              items: data.quotations,
+              stats: data.stats || null,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("credit_notes")) {
+      fetch(`${API_BASE_URL}/admin/credit-notes`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.creditNotes)) {
+            setAdminSectionCache("credit_notes", {
+              items: data.creditNotes,
+              stats: data.stats || null,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("billing_reports")) {
+      fetch(`${API_BASE_URL}/admin/billing-reports?dateFilter=this_month`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.summary) {
+            setAdminSectionCache("billing_reports", data);
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("orders")) {
+      fetch(`${API_BASE_URL}/admin/orders`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.orders)) {
+            const sortedOrders = [...data.orders].sort(
+              (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+            );
+            setAdminSectionCache("orders", { items: sortedOrders });
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!getAdminSectionCache("customers")) {
+      fetch(`${API_BASE_URL}/admin/customers`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.customers)) {
+            setAdminSectionCache("customers", { items: data.customers });
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
   // Handle ESC key to dismiss logout modal
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -71,6 +216,8 @@ const AdminLayout = ({ children }) => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("admin_dashboard_cache");
+    localStorage.removeItem("admin_products_management_cache");
+    clearAdminSectionCaches();
     localStorage.removeItem("cart");
     window.location.href = "/";
   };
@@ -149,6 +296,7 @@ const AdminLayout = ({ children }) => {
       icon: Package,
       submenu: [
         { title: "Product Management", path: "/admin/products" },
+        { title: "Offline Products", path: "/admin/offline-products" },
         { title: "Add Product", path: "/admin/add-product" },
         { title: "Add Category", path: "/admin/add-category" },
         { title: "Bestsellers", path: "/admin/bestsellers" },

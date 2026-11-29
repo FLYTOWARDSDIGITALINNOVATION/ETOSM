@@ -23,16 +23,11 @@ const Hero = () => {
             <span>POWERING A SMARTER TOMORROW</span>
           </div>
 
-          {/* Primary H1 Tag (SEO requirement) */}
-          <h1 className="hero-seo-title">
-            Electronic Components Online India – EToSM Technology
+          {/* Primary H1 Display Headline */}
+          <h1 className="hero-display-headline">
+            Electronic Components Online India –{" "}
+            <span className="hero-headline-accent">EToSM Technology</span>
           </h1>
-
-          {/* Display Headline */}
-          <h2 className="hero-display-headline">
-            WIRED FOR <br />
-            <span className="hero-headline-accent">INNOVATION</span>
-          </h2>
 
           {/* Description Paragraph */}
           <p className="hero-description">

@@ -84,14 +84,14 @@
   line-height: 1.35;
 }
 
-/* Display Headline (Visual Impact) */
+/* Display Headline (Primary H1 Visual Impact) */
 .hero-display-headline {
   font-family: 'Playfair Display', serif;
-  font-size: clamp(1.85rem, 3.2vw, 2.75rem);
+  font-size: clamp(1.75rem, 2.9vw, 2.45rem);
   font-weight: 900;
-  line-height: 1.15;
+  line-height: 1.18;
   color: #0f172a;
-  margin: 0 0 12px 0;
+  margin: 4px 0 14px 0;
   letter-spacing: -0.5px;
 }
 

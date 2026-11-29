@@ -17,31 +17,31 @@ import AdminLayout from "./AdminLayout";
 import "./AdminDashboard.css";
 
 const CACHE_KEY = "admin_dashboard_cache";
-const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes cache
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
   const authCheckDone = useRef(false);
 
-  const [stats, setStats] = useState({
-    products: 0,
-    orders: 0,
-    discounts: 0,
-    categories: 0,
-  });
-
   const getInitialData = () => {
     try {
       const c = localStorage.getItem(CACHE_KEY);
       if (!c) return null;
-      const { data, timestamp } = JSON.parse(c);
-      if (Date.now() - timestamp > CACHE_DURATION) return null;
-      return data;
-    } catch(e) { return null; }
+      const { data } = JSON.parse(c);
+      return data || null;
+    } catch (e) {
+      return null;
+    }
   };
   const initDash = getInitialData();
-  const [loading, setLoading] = useState(() => !initDash);
+
+  const [stats, setStats] = useState(() => ({
+    products: initDash?.stats?.products ?? 0,
+    orders: initDash?.stats?.orders ?? 0,
+    discounts: initDash?.stats?.discounts ?? 0,
+    categories: initDash?.stats?.categories ?? 0,
+  }));
+  const [refreshing, setRefreshing] = useState(false);
   const [recentOrders, setRecentOrders] = useState(() => initDash?.recentOrders || []);
 
   useEffect(() => {
@@ -54,21 +54,9 @@ const AdminDashboard = () => {
       navigate("/login");
       return;
     }
-    
+
     fetchStats();
   }, [navigate, token]);
-
-  const getCachedStats = () => {
-    const cached = localStorage.getItem(CACHE_KEY);
-    if (!cached) return null;
-    
-    const { data, timestamp } = JSON.parse(cached);
-    if (Date.now() - timestamp > CACHE_DURATION) {
-      localStorage.removeItem(CACHE_KEY);
-      return null;
-    }
-    return data;
-  };
 
   const setCachedStats = (data) => {
     localStorage.setItem(
@@ -82,34 +70,23 @@ const AdminDashboard = () => {
 
   const fetchStats = async (isManual = false) => {
     try {
-      if (isManual || !getInitialData()) setLoading(true);
+      if (isManual) setRefreshing(true);
       const res = await fetch(`${API_BASE_URL}/admin/dashboard-stats`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
 
       if (res.ok) {
-        setStats(data.stats);
-        setRecentOrders(data.recentOrders);
+        if (data.stats) setStats(data.stats);
+        if (Array.isArray(data.recentOrders)) setRecentOrders(data.recentOrders);
         setCachedStats(data);
       }
     } catch (err) {
       console.error("Failed to load dashboard stats", err);
     } finally {
-      setLoading(false);
+      if (isManual) setRefreshing(false);
     }
   };
-
-  if (loading) {
-    return (
-      <AdminLayout>
-        <div className="loading-container">
-          <div className="spinner"></div>
-          <p>Loading dashboard...</p>
-        </div>
-      </AdminLayout>
-    );
-  }
 
   return (
     <AdminLayout>
@@ -118,8 +95,8 @@ const AdminDashboard = () => {
           <h1>Dashboard</h1>
           <p className="subtitle">Welcome back! Here's your store overview</p>
         </div>
-        <button className="refresh-btn" onClick={() => fetchStats(true)}>
-          Refresh
+        <button className="refresh-btn" onClick={() => fetchStats(true)} disabled={refreshing}>
+          {refreshing ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 

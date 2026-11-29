@@ -463,15 +463,45 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.setFontSize(8);
   doc.setTextColor(...darkSlate);
 
-  items.forEach((item) => {
+  const shippingChargesVal = Number(invoiceData.shippingCharges || 0);
+  const shippingGstRate = Number(invoiceData.shippingGstPercent || 0);
+  const shippingTaxVal = Number(invoiceData.shippingTax || 0);
+  const shippingSacCode = invoiceData.shippingSacCode || "996812";
+  const shippingTaxableVal = invoiceData.shippingTaxable !== undefined
+    ? Number(invoiceData.shippingTaxable || 0)
+    : (shippingChargesVal > 0 && shippingGstRate > 0
+        ? (invoiceData.shippingTaxInclusive ? Number((shippingChargesVal / (1 + shippingGstRate / 100)).toFixed(2)) : shippingChargesVal)
+        : shippingChargesVal);
+  const hasTaxableShipping = shippingChargesVal > 0 && (shippingTaxVal > 0 || shippingGstRate > 0);
+
+  const printableItems = [...items];
+  if (hasTaxableShipping) {
+    printableItems.push({
+      name: "Shipping & Freight Charges",
+      sku: "",
+      hsn: shippingSacCode,
+      quantity: 1,
+      unitPrice: shippingChargesVal,
+      enteredPrice: shippingChargesVal,
+      baseUnitPrice: shippingTaxableVal,
+      taxableAmount: shippingTaxableVal,
+      gstPercent: shippingGstRate,
+      isTaxInclusive: Boolean(invoiceData.shippingTaxInclusive)
+    });
+  }
+
+  printableItems.forEach((item) => {
     const startRowY = tableY;
     const itemName = (item.name || item.description || "").trim() || "Product Item";
     const skuBadge = item.sku ? `[${item.sku}] ` : "";
     const isInclusive = Boolean(item.isTaxInclusive);
-    const incBadge = isInclusive ? ` (Incl. GST ₹${Number(item.enteredPrice || item.unitPrice || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : "";
+    const incBadge = isInclusive ? ` (Incl. GST Rs. ${Number(item.enteredPrice || item.unitPrice || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : "";
     const fullDesc = `${skuBadge}${itemName}${incBadge}`;
 
-    const descLines = doc.splitTextToSize(fullDesc, 78);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...darkSlate);
+    const descLines = doc.splitTextToSize(fullDesc, 76);
     const rowHeight = Math.max(8, descLines.length * 4.2 + 3);
 
     // Render multiline description
@@ -561,7 +591,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.setTextColor(...darkSlate);
   doc.text("Untaxed Amount", summaryLeft + 3, calcY + 4.5);
   const untaxedVal = invoiceData.grossSubtotal !== undefined
-    ? invoiceData.grossSubtotal
+    ? Number(invoiceData.grossSubtotal || 0) + (hasTaxableShipping ? shippingTaxableVal : 0)
     : (invoiceData.taxableSubtotal || invoiceData.grandTotal || 0);
   drawCurrencyAmount(doc, untaxedVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
   calcY += 6.5;
@@ -596,10 +626,10 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     calcY += 6.5;
   }
 
-  // Shipping row if present
-  if (Number(invoiceData.shippingCharges || 0) > 0) {
-    doc.text("Shipping & Freight", summaryLeft + 3, calcY + 4.5);
-    drawCurrencyAmount(doc, invoiceData.shippingCharges, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+  // Shipping row if present and NOT already itemized as a taxable GST line
+  if (shippingChargesVal > 0 && !hasTaxableShipping) {
+    doc.text(`Shipping & Freight (SAC ${shippingSacCode})`, summaryLeft + 3, calcY + 4.5);
+    drawCurrencyAmount(doc, shippingChargesVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
     calcY += 6.5;
   }
 
@@ -702,26 +732,30 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
 
   hsnTableY += 7;
 
-  // Group items by HSN Code
+  // Group items (including taxable shipping SAC 996812) by HSN/SAC Code & GST Rate
   const hsnMap = {};
-  items.forEach((item) => {
+  printableItems.forEach((item) => {
     const code = item.hsn || item.hsnCode || "8507";
     const qty = Number(item.quantity || 1);
+    const gstRate = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
+    const baseUnit = item.baseUnitPrice !== undefined
+      ? Number(item.baseUnitPrice)
+      : (item.isTaxInclusive ? Number(item.unitPrice || 0) / (1 + gstRate / 100) : Number(item.unitPrice || 0));
     const taxable = item.taxableAmount !== undefined
       ? Number(item.taxableAmount)
-      : (Number(item.unitPrice || 0) * qty);
-    const gstRate = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
+      : baseUnit * qty;
+    const key = `${code}_${gstRate}`;
 
-    if (!hsnMap[code]) {
-      hsnMap[code] = {
+    if (!hsnMap[key]) {
+      hsnMap[key] = {
         hsn: code,
         quantity: 0,
         rate: gstRate,
         taxableValue: 0
       };
     }
-    hsnMap[code].quantity += qty;
-    hsnMap[code].taxableValue += taxable;
+    hsnMap[key].quantity += qty;
+    hsnMap[key].taxableValue += taxable;
   });
 
   // Render HSN summary rows
@@ -807,15 +841,14 @@ function formatDate(d) {
 export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-  const primaryRed = [227, 0, 15];   // Official EToSM Crimson Red #e3000f
-  const darkSlate = [15, 23, 42];    // Slate 900
-  const bodyText = [51, 65, 85];     // Slate 700
-  const mutedText = [100, 116, 139]; // Slate 500
-  const borderLine = [226, 232, 240];// Border Slate 200
-  const cardBg = [248, 250, 252];    // Card background #f8fafc
-  const headerBg = [241, 245, 249];  // Table header #f1f5f9
+  // Match official Tax Invoice palette & vector styling (BUG-006)
+  const primaryRed = [227, 0, 15];
+  const darkSlate = [30, 41, 59];
+  const bodyText = [71, 85, 105];
+  const mutedText = [100, 116, 139];
+  const lightBg = [248, 250, 252];
+  const borderLine = [226, 232, 240];
 
-  // Pre-load images if not passed in customAssets
   let logoData = customAssets.logo || null;
   let signatureData = customAssets.signature || null;
 
@@ -832,423 +865,399 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
     }
   }
 
-  // 1. Top Red Brand Stripe
-  doc.setFillColor(...primaryRed);
-  doc.rect(0, 0, 210, 4, "F");
-
-  // 2. Company Header
-  const rightX = 196;
-  if (logoData) {
-    try {
-      doc.addImage(logoData, "PNG", 14, 9, 44, 12);
-    } catch (e) {
-      doc.setFont("Helvetica", "bold");
-      doc.setFontSize(16);
-      doc.setTextColor(...primaryRed);
-      doc.text("EToSM", 14, 17);
-      doc.setFontSize(7.5);
-      doc.setTextColor(...darkSlate);
-      doc.text("TECHNOLOGY", 14, 21.5);
-    }
-  } else {
+  const drawFallbackLogo = (x, y) => {
+    doc.setFillColor(...primaryRed);
+    doc.rect(x, y, 9, 9, "F");
+    doc.setTextColor(255, 255, 255);
     doc.setFont("Helvetica", "bold");
-    doc.setFontSize(16);
-    doc.setTextColor(...primaryRed);
-    doc.text("EToSM", 14, 17);
-    doc.setFontSize(7.5);
+    doc.setFontSize(7);
+    doc.text("ET", x + 2, y + 6.5);
+
     doc.setTextColor(...darkSlate);
-    doc.text("TECHNOLOGY", 14, 21.5);
-  }
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("ETOSM", x + 12, y + 7);
+    doc.setFontSize(6.5);
+    doc.setFont("Helvetica", "normal");
+    doc.text("TECHNOLOGY", x + 12, y + 10.5);
+  };
 
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.setTextColor(...darkSlate);
-  doc.text("EToSM Technology", rightX, 12, { align: "right" });
+  const drawPageHeader = () => {
+    doc.saveGraphicsState();
+    doc.setFillColor(248, 233, 233);
+    doc.moveTo(210, 42.5);
+    doc.curveTo(196, 44, 168, 45, 118, 39);
+    doc.curveTo(65, 33, 21, 35, 0, 37);
+    doc.lineTo(0, 0);
+    doc.lineTo(210, 0);
+    doc.lineTo(210, 42.5);
+    doc.fill();
+    doc.restoreGraphicsState();
 
-  doc.setFont("Helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...bodyText);
-  doc.text("2/167, Merkukadu, Ramapuram, Tiruchengodu, Namakkal, Tamil Nadu - 637202", rightX, 16.5, { align: "right" });
-  doc.text("Mobile: +91 88070 80216 | Email: support@etosmtechnology.in", rightX, 21, { align: "right" });
-  doc.setFont("Helvetica", "bold");
-  doc.setTextColor(...darkSlate);
-  doc.text("GSTIN: 33AAACE1234F1Z5", rightX, 25.5, { align: "right" });
+    if (logoData) {
+      try {
+        doc.addImage(logoData, "PNG", 11, 10, 44, 12.1);
+      } catch (e) {
+        drawFallbackLogo(11, 10);
+      }
+    } else {
+      drawFallbackLogo(11, 10);
+    }
 
-  // Thin Header Divider
-  doc.setDrawColor(...borderLine);
-  doc.setLineWidth(0.25);
-  doc.line(14, 29, 196, 29);
+    const rightX = 198;
+    doc.setTextColor(...darkSlate);
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.text("EToSM Technology", rightX, 9.5, { align: "right" });
 
-  // 3. Document Eyebrow, Title & Date (Matching Preview Modal)
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(...primaryRed);
-  doc.text("OFFICIAL CREDIT DOCUMENT", 14, 35.5);
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.2);
+    doc.setTextColor(...bodyText);
+    doc.text("2/167B Merkukadu, Ramapuram", rightX, 13.8, { align: "right" });
+    doc.text("Tiruchengodu, Namakkal, Tamil Nadu,", rightX, 18.0, { align: "right" });
+    doc.text("India,637202", rightX, 22.2, { align: "right" });
+    doc.text("Mobile:+91 8807080216", rightX, 27.2, { align: "right" });
 
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(15);
-  doc.setTextColor(...darkSlate);
-  doc.text(`Credit Note #${cn.creditNoteNumber || "CN-2026-0001"}`, 14, 42.5);
+    doc.setFont("Helvetica", "bold");
+    doc.setTextColor(...darkSlate);
+    doc.text("GSTIN: 33JUAPK4885G1ZD", rightX, 32.5, { align: "right" });
+  };
 
-  doc.setFont("Helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...mutedText);
-  doc.text(`Issued on ${formatDate(cn.creditNoteDate || Date.now())}`, 14, 47.5);
+  const drawPageFooter = (pageNum, totalPages) => {
+    doc.saveGraphicsState();
+    doc.setFillColor(244, 246, 248);
+    doc.moveTo(89.81, 269.75);
+    doc.curveTo(144.23, 276.88, 188.76, 273.88, 210, 271.54);
+    doc.lineTo(210, 297);
+    doc.lineTo(0, 297);
+    doc.lineTo(0, 267.14);
+    doc.curveTo(13.93, 265.07, 41.65, 263.44, 89.81, 269.75);
+    doc.fill();
+    doc.restoreGraphicsState();
 
-  // 4. Two Cards Side-by-Side (Matching Preview Modal preview-top-grid)
-  const cardY = 51;
-  const cardW = 88;
-  const cardH = 43;
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...bodyText);
+    doc.text("info@etosmtechnology.in", 105, 285, { align: "center" });
 
+    doc.setFontSize(8);
+    doc.setTextColor(...mutedText);
+    doc.text(`Page ${pageNum} / ${totalPages}`, 105, 290, { align: "center" });
+  };
+
+  drawPageHeader();
+
+  // 1. Billed To / Credit Issued To & Consignee Blocks (Same layout as Tax Invoice)
+  const custX = 11;
+  const shipX = 108;
+  const blockStartY = 50;
+
+  const customerName = String(cn.customerName || "Customer / Organization").trim();
+  const customerAddress = String(cn.customerAddress || "").trim();
+  const customerGstin = String(cn.customerGstin || "").trim();
   const pos = String(cn.placeOfSupply || "33 - Tamil Nadu").trim();
   const isInterState = cn.isInterState !== undefined
     ? Boolean(cn.isInterState)
     : (!pos.includes("33") && !pos.toLowerCase().includes("tamil nadu"));
 
-  // Card 1: CREDIT ISSUED TO
-  doc.setFillColor(...cardBg);
-  doc.setDrawColor(...borderLine);
-  doc.roundedRect(14, cardY, cardW, cardH, 2, 2, "FD");
-
   doc.setFont("Helvetica", "bold");
   doc.setFontSize(7.5);
-  doc.setTextColor(...mutedText);
-  doc.text("CREDIT ISSUED TO:", 18, cardY + 6);
-
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(9.5);
   doc.setTextColor(...primaryRed);
-  doc.text(String(cn.customerName || "Valued Customer"), 18, cardY + 11.5);
+  doc.text("CREDIT ISSUED TO (BUYER):", custX, blockStartY);
+  doc.text("ORIGINAL REFERENCE & SUPPLY:", shipX, blockStartY);
 
-  doc.setFont("Helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...bodyText);
-  let cY = cardY + 16;
-  if (cn.customerCompany) {
-    doc.text(String(cn.customerCompany), 18, cY);
-    cY += 4.2;
-  }
-  if (cn.customerPhone) {
-    doc.text(`Phone: ${cn.customerPhone}`, 18, cY);
-    cY += 4.2;
-  }
-  if (cn.customerAddress) {
-    const addrLines = doc.splitTextToSize(`Address: ${cn.customerAddress}`, 80);
-    addrLines.slice(0, 2).forEach((l) => {
-      doc.text(l, 18, cY);
-      cY += 4.0;
-    });
-  }
-  if (cn.customerGstin) {
-    doc.setFont("Helvetica", "bold");
-    doc.text(`GSTIN: ${cn.customerGstin.toUpperCase()}`, 18, cY);
-    doc.setFont("Helvetica", "normal");
-  }
-
-  // Card 2: DOCUMENT DETAILS
-  doc.setFillColor(...cardBg);
-  doc.setDrawColor(...borderLine);
-  doc.roundedRect(108, cardY, cardW, cardH, 2, 2, "FD");
-
+  const nameY = blockStartY + 4.2;
   doc.setFont("Helvetica", "bold");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...mutedText);
-  doc.text("DOCUMENT DETAILS:", 112, cardY + 6);
-
-  doc.setFont("Helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...bodyText);
-
-  doc.text("Credit Note #:", 112, cardY + 11.5);
-  doc.setFont("Helvetica", "bold");
-  doc.text(String(cn.creditNoteNumber || ""), 148, cardY + 11.5);
-
-  doc.setFont("Helvetica", "normal");
-  doc.text("Original Invoice #:", 112, cardY + 16);
-  doc.setFont("Helvetica", "bold");
-  doc.text(String(cn.invoiceNumber ? `#${cn.invoiceNumber}` : "Standalone"), 148, cardY + 16);
-
-  doc.setFont("Helvetica", "normal");
-  doc.text("Reason:", 112, cardY + 20.5);
-  doc.setFont("Helvetica", "bold");
-  doc.setTextColor(...primaryRed);
-  doc.text(String(cn.reason || "Goods Returned"), 148, cardY + 20.5);
-  doc.setTextColor(...bodyText);
-
-  doc.setFont("Helvetica", "normal");
-  doc.text("Status:", 112, cardY + 25);
-  doc.setFont("Helvetica", "bold");
-  doc.setTextColor(22, 163, 74);
-  doc.text(String(cn.status || "Issued"), 148, cardY + 25);
-  doc.setTextColor(...bodyText);
-
-  doc.setFont("Helvetica", "normal");
-  doc.text("Place of Supply:", 112, cardY + 29.5);
-  doc.setFont("Helvetica", "bold");
-  doc.text(pos, 148, cardY + 29.5);
-
-  doc.setFont("Helvetica", "normal");
-  doc.text("Tax Regime:", 112, cardY + 34);
-  doc.setFont("Helvetica", "bold");
+  doc.setFontSize(9);
   doc.setTextColor(...darkSlate);
-  doc.text(isInterState ? "Inter-State (IGST 100%)" : "Intra-State (CGST + SGST)", 148, cardY + 34);
+  doc.text(customerName.slice(0, 42), custX, nameY);
+  doc.text(cn.invoiceNumber ? `Against Invoice #${cn.invoiceNumber}` : "Standalone Credit Note", shipX, nameY);
+
   doc.setFont("Helvetica", "normal");
+  doc.setFontSize(8);
   doc.setTextColor(...bodyText);
 
-  if (cn.refundMode) {
-    doc.text("Refund Method:", 112, cardY + 38.5);
-    doc.text(String(cn.refundMode), 148, cardY + 38.5);
+  const addrStartY = nameY + 4.2;
+  const addrLines = customerAddress ? doc.splitTextToSize(customerAddress, 85).slice(0, 2) : ["Tamil Nadu TN, India"];
+  addrLines.forEach((line, idx) => {
+    doc.text(line, custX, addrStartY + idx * 3.8);
+  });
+
+  doc.text(`Reason: ${String(cn.reason || "Goods Returned").slice(0, 42)}`, shipX, addrStartY);
+  doc.text(`Tax Regime: ${isInterState ? "Inter-State (IGST 100%)" : "Intra-State (CGST + SGST)"}`, shipX, addrStartY + 3.8);
+
+  const detailsY = addrStartY + Math.max(addrLines.length, 2) * 3.8;
+  let leftDetailY = detailsY;
+  if (customerGstin) {
+    doc.text(`GSTIN: ${customerGstin.toUpperCase()}`, custX, leftDetailY);
+    leftDetailY += 3.8;
+  }
+  doc.text(`Place of supply: ${pos}`, custX, leftDetailY);
+  if (cn.customerPhone) {
+    doc.text(`Contact: ${cn.customerPhone}`, shipX, detailsY);
   }
 
-  // 5. Line Items Table (Matching Preview Modal Columns & Content)
-  let tableY = 98;
+  // 2. Credit Note Heading (Matching Tax Invoice Red Display Title)
+  const titleY = 91;
+  doc.setFont("Helvetica", "bold");
+  doc.setFontSize(17);
+  doc.setTextColor(...primaryRed);
+  doc.text(`Credit Note ${cn.creditNoteNumber || "CN-2026-0001"}`, 11, titleY);
+
+  // 3. 4-Column Metadata Strip (Matching Tax Invoice #f8fafc Strip)
+  const metaY = 96;
+  doc.setFillColor(...lightBg);
+  doc.roundedRect(11, metaY, 187, 14, 1.5, 1.5, "F");
+
+  const metaCols = [
+    { label: "Credit Note Date", val: formatDate(cn.creditNoteDate || Date.now()), x: 16 },
+    { label: "Original Invoice #", val: cn.invoiceNumber || "Standalone", x: 62 },
+    { label: "Status", val: String(cn.status || "Issued"), x: 108 },
+    { label: "Refund Method", val: String(cn.refundMode || "Adjust in Invoice"), x: 154 }
+  ];
+
+  metaCols.forEach((col) => {
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...mutedText);
+    doc.text(col.label, col.x, metaY + 5.2);
+
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...darkSlate);
+    const strVal = String(col.val || "").trim();
+    const displayVal = strVal.length > 22 ? `${strVal.slice(0, 21)}…` : strVal;
+    doc.text(displayVal, col.x, metaY + 10.5);
+  });
+
+  // 4. Line Items Table (Matching Tax Invoice Columns & Margins, Concise Product Title Only)
+  let tableY = 117;
   const colX = {
-    idx: 18,
-    desc: 26,
-    qty: 114,
-    unitPrice: 142,
-    gst: 160,
-    total: 192
+    desc: 14,
+    hsn: 96,
+    qty: 122,
+    unitPrice: 150,
+    taxes: 166,
+    amount: 196
   };
 
-  // Header Bar
-  doc.setFillColor(...headerBg);
-  doc.setDrawColor(...borderLine);
-  doc.rect(14, tableY, 182, 7.5, "FD");
+  const drawTableHeader = (yPos) => {
+    doc.setDrawColor(...borderLine);
+    doc.setLineWidth(0.25);
+    doc.line(11, yPos, 198, yPos);
 
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105);
-  doc.text("#", colX.idx, tableY + 5);
-  doc.text("Item Description", colX.desc, tableY + 5);
-  doc.text("Qty", colX.qty, tableY + 5, { align: "center" });
-  doc.text("Unit Price", colX.unitPrice, tableY + 5, { align: "right" });
-  doc.text("GST", colX.gst, tableY + 5, { align: "center" });
-  doc.text("Total Credit", colX.total, tableY + 5, { align: "right" });
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...bodyText);
+    doc.text("Description", colX.desc, yPos + 4.8);
+    doc.text("HSN/SAC", colX.hsn, yPos + 4.8);
+    doc.text("Quantity", colX.qty, yPos + 4.8, { align: "center" });
+    doc.text("Unit Price", colX.unitPrice, yPos + 4.8, { align: "right" });
+    doc.text("Taxes", colX.taxes, yPos + 4.8);
+    doc.text("Amount", colX.amount, yPos + 4.8, { align: "right" });
 
-  tableY += 7.5;
+    doc.line(11, yPos + 6.5, 198, yPos + 6.5);
+    return yPos + 8.5;
+  };
 
-  // Table Rows: Concise Item Description & Return Context
+  tableY = drawTableHeader(tableY);
+
   const rawItems = Array.isArray(cn.items) ? cn.items : [];
   const validItems = rawItems.filter((i) => i && (i.name || i.title || i.productName));
   const items = validItems.length > 0 ? validItems : [
     {
-      name: "Returned Electronic Components",
+      name: "Credit Adjustment / Returned Goods",
+      hsn: "8507",
       quantity: 1,
       unitPrice: Number(cn.subtotal || cn.totalCreditAmount || 0),
-      totalAmount: Number(cn.totalCreditAmount || cn.subtotal || 0),
       gstPercent: 18
     }
   ];
 
-  items.forEach((item, idx) => {
-    const rawName = String(item.name || item.title || item.productName || "Credit Note Item").trim();
-    const cleanName = rawName.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-    const skuPrefix = item.sku && !cleanName.toLowerCase().includes(item.sku.toLowerCase()) ? `[${item.sku}] ` : "";
-    const fullTitle = `${skuPrefix}${cleanName}`;
-
-    // Clean & truncate concise description (strip HTML tags, up to 120 chars, max 2 wrapped lines)
-    const rawDesc = String(item.description || "").trim();
-    const cleanDesc = cleanConciseDescription(rawDesc, 120);
-    const hasDesc = cleanDesc !== "" && cleanDesc.toLowerCase() !== cleanName.toLowerCase();
-
-    // Dynamically wrap title and concise description to 82mm column width
-    doc.setFont("Helvetica", "bold");
-    doc.setFontSize(8);
-    const titleLines = doc.splitTextToSize(fullTitle, 82);
-
-    doc.setFont("Helvetica", "normal");
-    doc.setFontSize(7.2);
-    const descLines = hasDesc ? doc.splitTextToSize(cleanDesc, 82).slice(0, 2) : [];
-
-    const titleH = titleLines.length * 3.8;
-    const descH = descLines.length > 0 ? (descLines.length * 3.2 + 1.2) : 0;
-    const rowHeight = Math.max(8.5, titleH + descH + 3.5);
-
-    // Page boundary check
-    if (tableY + rowHeight > 235) {
-      doc.addPage();
-      tableY = 20;
-
-      // Re-draw table header
-      doc.setFillColor(...headerBg);
-      doc.setDrawColor(...borderLine);
-      doc.rect(14, tableY, 182, 7.5, "FD");
-
-      doc.setFont("Helvetica", "bold");
-      doc.setFontSize(8);
-      doc.setTextColor(71, 85, 105);
-      doc.text("#", colX.idx, tableY + 5);
-      doc.text("Item Description", colX.desc, tableY + 5);
-      doc.text("Qty", colX.qty, tableY + 5, { align: "center" });
-      doc.text("Unit Price", colX.unitPrice, tableY + 5, { align: "right" });
-      doc.text("GST", colX.gst, tableY + 5, { align: "center" });
-      doc.text("Total Credit", colX.total, tableY + 5, { align: "right" });
-      tableY += 7.5;
-    }
-
-    doc.setFillColor(idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 250);
-    doc.setDrawColor(...borderLine);
-    doc.rect(14, tableY, 182, rowHeight, "FD");
-
-    const baselineY = tableY + 4.8;
-
-    // Index
-    doc.setFont("Helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(...bodyText);
-    doc.text(String(idx + 1), colX.idx, baselineY);
-
-    // Item Title
-    doc.setFont("Helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setTextColor(...darkSlate);
-    titleLines.forEach((l, lIdx) => {
-      doc.text(l, colX.desc, tableY + 4.5 + lIdx * 3.8);
-    });
-
-    // Concise Item Description (under title in muted font)
-    if (descLines.length > 0) {
-      doc.setFont("Helvetica", "normal");
-      doc.setFontSize(7.2);
-      doc.setTextColor(...mutedText);
-      const descStartY = tableY + 4.5 + titleH + 0.8;
-      descLines.forEach((d, dIdx) => {
-        doc.text(d, colX.desc, descStartY + dIdx * 3.2);
-      });
-    }
-
-    // Qty
-    doc.setFont("Helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(...bodyText);
-    doc.text(String(item.quantity || 1), colX.qty, baselineY, { align: "center" });
-
-    // Unit Price
-    drawCurrencyAmount(doc, item.unitPrice || 0, colX.unitPrice, baselineY, 8, darkSlate, false);
-
-    // GST %
-    doc.text(`${item.gstPercent !== undefined ? item.gstPercent : 18}%`, colX.gst, baselineY, { align: "center" });
-
-    // Total Amount
-    const totalVal = item.totalAmount !== undefined
-      ? item.totalAmount
-      : (Number(item.quantity || 1) * Number(item.unitPrice || 0) * (1 + (item.gstPercent || 18) / 100));
-    drawCurrencyAmount(doc, totalVal, colX.total, baselineY, 8, darkSlate, true);
-
-    tableY += rowHeight;
-  });
-
-  // 6. Totals Box & Terms (Matching Preview Modal)
-  const boxH = isInterState ? 30 : 35;
-  let totalBoxY = Math.max(tableY + 6, 140);
-  if (totalBoxY + boxH + 35 > 275) {
-    doc.addPage();
-    totalBoxY = 20;
-  }
-
-  // Left: Terms Box
-  doc.setFillColor(...cardBg);
-  doc.setDrawColor(...borderLine);
-  doc.roundedRect(14, totalBoxY, 98, boxH, 2, 2, "FD");
-
-  doc.setFont("Helvetica", "bold");
+  doc.setFont("Helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...darkSlate);
-  doc.text("TERMS & AUDIT NOTES:", 18, totalBoxY + 6.5);
 
-  doc.setFont("Helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...bodyText);
-  doc.text("1. Credit note issued subject to standard return policy.", 18, totalBoxY + 12);
-  doc.text("2. Applicable for outstanding invoice deduction or account credit.", 18, totalBoxY + 16.5);
-  doc.text("3. This document is valid for GST reversal and audit records.", 18, totalBoxY + 21);
-  if (!isInterState) {
-    doc.text("4. GST reversed under CGST (50%) & SGST (50%) (Intra-state).", 18, totalBoxY + 25.5);
-  } else {
-    doc.text("4. GST reversed under IGST (100%) (Inter-state supply).", 18, totalBoxY + 25.5);
+  items.forEach((item) => {
+    const rawName = String(item.name || item.title || item.productName || "Product Item")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const skuBadge = item.sku && !rawName.toLowerCase().includes(String(item.sku).toLowerCase()) ? `[${item.sku}] ` : "";
+    const conciseTitle = `${skuBadge}${rawName}`;
+
+    const descLines = doc.splitTextToSize(conciseTitle, 78);
+    const rowHeight = Math.max(8, descLines.length * 4.2 + 3);
+
+    if (tableY + rowHeight > 228) {
+      drawPageFooter(1, 2);
+      doc.addPage();
+      drawPageHeader();
+      tableY = drawTableHeader(52);
+    }
+
+    const startRowY = tableY;
+    const baselineY = startRowY + 3.8;
+
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...darkSlate);
+    descLines.forEach((line, lIdx) => {
+      doc.text(line, colX.desc, baselineY + lIdx * 4.2);
+    });
+
+    const hsnVal = String(item.hsn || item.hsnCode || "8507");
+    doc.text(hsnVal, colX.hsn, baselineY);
+
+    const qtyVal = Number(item.quantity || 1);
+    doc.text(`${qtyVal.toFixed(2)} Units`, colX.qty, baselineY, { align: "center" });
+
+    const taxPercent = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
+    const baseUnitPrice = item.baseUnitPrice !== undefined
+      ? Number(item.baseUnitPrice)
+      : Number(item.unitPrice || 0);
+
+    const priceText = baseUnitPrice.toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    doc.text(priceText, colX.unitPrice, baselineY, { align: "right" });
+
+    doc.text(`GST ${taxPercent}%`, colX.taxes, baselineY);
+
+    const lineAmount = item.taxableAmount !== undefined
+      ? Number(item.taxableAmount)
+      : baseUnitPrice * qtyVal;
+    drawCurrencyAmount(doc, lineAmount, colX.amount, baselineY, 8, darkSlate, false);
+
+    tableY += rowHeight;
+    doc.setDrawColor(...borderLine);
+    doc.setLineWidth(0.15);
+    doc.line(11, tableY, 198, tableY);
+    tableY += 3;
+  });
+
+  // 5. Bottom Section: Split Left (Audit Notes) & Right (Calculations Box Matching Invoice)
+  let splitY = Math.max(tableY + 4, 168);
+  if (splitY > 225) {
+    doc.addPage();
+    drawPageHeader();
+    splitY = 55;
   }
 
-  // Right: Totals Box (Compliant with GST Breakdown)
-  doc.setFillColor(...cardBg);
-  doc.setDrawColor(...borderLine);
-  doc.roundedRect(118, totalBoxY, 78, boxH, 2, 2, "FD");
+  const leftX = 11;
+  doc.setFont("Helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...darkSlate);
+  doc.text("Credit Note Audit & GST Reversal Notes", leftX, splitY + 4);
 
-  let rY = totalBoxY + 5.5;
+  doc.setFont("Helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...bodyText);
+  doc.text(`Reason: ${String(cn.reason || "Goods Returned")}`, leftX, splitY + 9);
+  doc.text(
+    isInterState
+      ? "GST reversed under IGST (100%) for Inter-State supply."
+      : "GST reversed equally under CGST (50%) & SGST (50%).",
+    leftX,
+    splitY + 13.5
+  );
+  doc.text("Valid for GST credit adjustment / customer ledger settlement.", leftX, splitY + 18);
+
+  if (cn.notes && String(cn.notes).trim()) {
+    const noteLines = doc.splitTextToSize(`Note: ${String(cn.notes).trim()}`, 94).slice(0, 2);
+    noteLines.forEach((nl, nIdx) => {
+      doc.text(nl, leftX, splitY + 23 + nIdx * 3.8);
+    });
+  }
+
+  doc.setFont("Helvetica", "italic");
+  doc.setFontSize(7.5);
+  doc.setTextColor(...mutedText);
+  doc.text("This is an electronically generated statutory Credit Note.", leftX, splitY + 34);
+
+  // Right Column Calculations Box
+  const summaryLeft = 112;
+  const summaryRight = 198;
+  let calcY = splitY;
+
+  doc.setFillColor(...lightBg);
+  doc.rect(summaryLeft, calcY, summaryRight - summaryLeft, 6.5, "F");
+
   doc.setFont("Helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(...darkSlate);
-  doc.text("Taxable Subtotal:", 122, rY);
-  drawCurrencyAmount(doc, cn.subtotal, 192, rY, 8.5, darkSlate, true);
+  doc.text("Untaxed Amount", summaryLeft + 3, calcY + 4.5);
+  const taxableSubtotal = Number(cn.subtotal ?? items.reduce((s, it) => s + Number(it.taxableAmount ?? (Number(it.unitPrice || 0) * Number(it.quantity || 1))), 0));
+  drawCurrencyAmount(doc, taxableSubtotal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+  calcY += 6.5;
 
   const totalTax = Number(cn.totalTax || 0);
-
   if (isInterState) {
-    rY += 5.5;
-    const igstVal = cn.igstTotal !== undefined ? Number(cn.igstTotal) : totalTax;
-    doc.text("IGST (Integrated Tax):", 122, rY);
-    drawCurrencyAmount(doc, igstVal, 192, rY, 8.5, darkSlate, true);
-    rY += 4.5;
+    doc.text("IGST", summaryLeft + 3, calcY + 4.5);
+    drawCurrencyAmount(doc, cn.igstTotal !== undefined ? Number(cn.igstTotal) : totalTax, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+    calcY += 6.5;
   } else {
-    rY += 5;
     const halfTax = totalTax / 2;
     const cgstVal = cn.cgstTotal !== undefined ? Number(cn.cgstTotal) : Math.round(halfTax * 100) / 100;
     const sgstVal = cn.sgstTotal !== undefined ? Number(cn.sgstTotal) : Math.round((totalTax - cgstVal) * 100) / 100;
 
-    doc.text("CGST (Central Tax):", 122, rY);
-    drawCurrencyAmount(doc, cgstVal, 192, rY, 8.5, darkSlate, true);
+    doc.text("SGST/UTGST", summaryLeft + 3, calcY + 4.5);
+    drawCurrencyAmount(doc, sgstVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+    calcY += 6.5;
 
-    rY += 5;
-    doc.text("SGST (State Tax):", 122, rY);
-    drawCurrencyAmount(doc, sgstVal, 192, rY, 8.5, darkSlate, true);
-    rY += 4.5;
+    doc.setFillColor(...lightBg);
+    doc.rect(summaryLeft, calcY, summaryRight - summaryLeft, 6.5, "F");
+    doc.text("CGST", summaryLeft + 3, calcY + 4.5);
+    drawCurrencyAmount(doc, cgstVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+    calcY += 6.5;
   }
 
   doc.setDrawColor(...borderLine);
-  doc.line(122, rY, 192, rY);
-  rY += 5;
+  doc.setLineWidth(0.3);
+  doc.line(summaryLeft, calcY, summaryRight, calcY);
 
+  calcY += 5;
   doc.setFont("Helvetica", "bold");
-  doc.setFontSize(9);
+  doc.setFontSize(9.5);
   doc.setTextColor(...primaryRed);
-  doc.text("Total Credit Amount:", 122, rY);
-  drawCurrencyAmount(doc, cn.totalCreditAmount, 192, rY, 9.5, primaryRed, true);
+  doc.text("Total Credit", summaryLeft + 3, calcY);
+  const grandCredit = Number(cn.totalCreditAmount ?? (taxableSubtotal + totalTax));
+  drawCurrencyAmount(doc, grandCredit, summaryRight - 3, calcY, 9.5, primaryRed, true);
 
-  // Total in Words
-  const wordY = totalBoxY + boxH + 5;
-  doc.setFont("Helvetica", "italic");
+  calcY += 6;
+  doc.setFont("Helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...mutedText);
-  doc.text(numberToWordsINR(cn.totalCreditAmount), 196, wordY, { align: "right" });
+  doc.text("Total amount in words:", summaryRight, calcY, { align: "right" });
+  calcY += 4;
 
-  // 7. Authorized Signatory Block
-  const signY = wordY + 8;
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(8.5);
   doc.setTextColor(...darkSlate);
-  doc.text("For ETOSM TECHNOLOGY", 196, signY, { align: "right" });
+  const wordsText = doc.splitTextToSize(numberToWordsINR(grandCredit), 86);
+  wordsText.slice(0, 2).forEach((wLine, wIdx) => {
+    doc.text(wLine, summaryRight, calcY + wIdx * 3.8, { align: "right" });
+  });
 
+  // 6. Authorized Signatory Block (Matches Invoice PDF)
+  const signY = Math.max(calcY + 14, splitY + 44);
+  const signX = 160;
   if (signatureData) {
     try {
-      doc.addImage(signatureData, "PNG", 160, signY + 2, 34, 12);
+      doc.addImage(signatureData, "PNG", signX - 18, signY - 11, 36, 12.7);
     } catch (e) {
       // ignore
     }
   }
-
+  doc.setDrawColor(...darkSlate);
+  doc.setLineWidth(0.3);
+  doc.line(signX - 25, signY + 3, signX + 25, signY + 3);
   doc.setFont("Helvetica", "normal");
   doc.setFontSize(8.5);
-  doc.setTextColor(...mutedText);
-  doc.text("Authorized Signatory", 196, signY + 18, { align: "right" });
+  doc.setTextColor(...darkSlate);
+  doc.text("Authorized signatory", signX, signY + 7.5, { align: "center" });
 
-  // 8. Page Footer
-  doc.setDrawColor(...borderLine);
-  doc.line(14, 280, 196, 280);
-  doc.setFont("Helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(148, 163, 184);
-  doc.text("support@etosmtechnology.in | https://www.etosmtechnology.in", 105, 285, { align: "center" });
-
+  const pageCount = doc.internal.getNumberOfPages();
+  drawPageFooter(pageCount, pageCount);
   return doc;
 }
 

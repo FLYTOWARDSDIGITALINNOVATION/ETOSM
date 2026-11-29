@@ -19,14 +19,14 @@
   justify-content: center;
   cursor: pointer;
   font-size: 24px;
-  box-shadow: 0 4px 20px rgba(199, 21, 133, 0.4);
+  box-shadow: 0 4px 20px rgba(227, 0, 15, 0.35);
   transition: all 0.3s ease;
 }
 
 .fc-chat-toggle-btn:hover {
-  background: #a01366;
+  background: #c8000d;
   transform: scale(1.1);
-  box-shadow: 0 6px 25px rgba(199, 21, 133, 0.5);
+  box-shadow: 0 6px 25px rgba(227, 0, 15, 0.45);
 }
 
 .fc-chat-toggle-btn:active {
@@ -63,7 +63,7 @@
 
 /* Chat Header */
 .fc-chat-header {
-  background: linear-gradient(135deg, #e3000f, #e73c9c);
+  background: linear-gradient(135deg, #e3000f, #b8000c);
   color: white;
   padding: 20px;
   display: flex;
@@ -170,7 +170,7 @@
 /* Admin Reply */
 .fc-message-reply {
   max-width: 85%;
-  background: #fff0f6;
+  background: #fff5f5;
   border-left: 3px solid #e3000f;
   padding: 10px 12px;
   border-radius: 8px;
@@ -210,7 +210,7 @@
 
 .fc-chat-form input:focus {
   border-color: #e3000f;
-  box-shadow: 0 0 0 3px rgba(199, 21, 133, 0.1);
+  box-shadow: 0 0 0 3px rgba(227, 0, 15, 0.14);
 }
 
 .fc-chat-form input:disabled {
@@ -233,7 +233,7 @@
 }
 
 .fc-chat-form button:hover:not(:disabled) {
-  background: #a01366;
+  background: #c8000d;
   transform: scale(1.05);
 }
 

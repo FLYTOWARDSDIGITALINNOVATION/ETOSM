@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import AdminLayout from "./AdminLayout";
 import { generateEtosmQuotationPdf, printEtosmQuotationPdf } from "../utils/invoicePdfGenerator";
-import { cacheGet, cacheSet } from "../utils/dataCache";
+import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import { GST_STATES, detectPlaceOfSupply, isInterStateSupply } from "../utils/gstStates";
 import "./QuotationManagementPage.css";
 
@@ -73,11 +73,12 @@ const QuotationManagementPage = () => {
   const [viewMode, setViewMode] = useState("list"); // "list" | "builder"
   const [editingQuotationId, setEditingQuotationId] = useState(null);
 
-  // Data Lists
-  const [quotations, setQuotations] = useState(() => cacheGet("admin_quotations") || []);
+  // Data Lists (instant from cache so page renders without spinner)
+  const initialCache = getAdminSectionCache("quotations");
+  const [quotations, setQuotations] = useState(() => initialCache?.items || []);
   const [productsCatalog, setProductsCatalog] = useState([]);
   const [customersList, setCustomersList] = useState([]);
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState(() => initialCache?.stats || {
     totalCount: 0,
     totalValue: 0,
     approvedCount: 0,
@@ -86,7 +87,6 @@ const QuotationManagementPage = () => {
     convertedCount: 0,
     draftCount: 0
   });
-  const [loading, setLoading] = useState(() => !(cacheGet("admin_quotations") && cacheGet("admin_quotations").length > 0));
 
   // Search & Filter
   const [searchTerm, setSearchTerm] = useState("");
@@ -179,7 +179,6 @@ const QuotationManagementPage = () => {
   // Fetch Quotations
   const fetchQuotations = async () => {
     try {
-      if (!cacheGet("admin_quotations")) setLoading(true);
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.append("status", statusFilter);
       if (sortBy) params.append("sort", sortBy);
@@ -191,37 +190,68 @@ const QuotationManagementPage = () => {
 
       if (!res.ok) throw new Error("Failed to load quotations");
       const data = await res.json();
-      setQuotations(Array.isArray(data.quotations) ? data.quotations : []);
+      const list = Array.isArray(data.quotations) ? data.quotations : [];
+      setQuotations(list);
       if (data.stats) setStats(data.stats);
+      if (statusFilter === "all" && sortBy === "newest" && !searchTerm.trim()) {
+        setAdminSectionCache("quotations", { items: list, stats: data.stats || null });
+      }
     } catch (err) {
       console.error("Error fetching quotations:", err);
       showToast("Failed to load quotations", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
   // Fetch Products & Customers for Autocomplete
   const fetchProductsAndCustomers = async () => {
     try {
-      const [prodRes, custRes] = await Promise.all([
+      const [prodRes, offlineRes, custRes] = await Promise.all([
         fetch(`${API_BASE_URL}/admin/products-stats`, { headers: { Authorization: `Bearer ${token}` } })
           .catch(() => fetch(`${API_BASE_URL}/products/all`)),
+        fetch(`${API_BASE_URL}/admin/offline-products?activeOnly=true`, {
+          headers: { Authorization: `Bearer ${token}` }
+        }).catch(() => null),
         fetch(`${API_BASE_URL}/admin/customers`, { headers: { Authorization: `Bearer ${token}` } })
       ]);
 
+      let mergedList = [];
       if (prodRes && prodRes.ok) {
         const pData = await prodRes.json();
-        const pList = Array.isArray(pData) ? pData : Array.isArray(pData.products) ? pData.products : [];
-        setProductsCatalog(pList);
+        mergedList = Array.isArray(pData) ? pData : Array.isArray(pData.products) ? pData.products : [];
       } else {
         // Fallback to /products/all
         const fbRes = await fetch(`${API_BASE_URL}/products/all`);
         if (fbRes.ok) {
           const fbData = await fbRes.json();
-          setProductsCatalog(Array.isArray(fbData) ? fbData : Array.isArray(fbData.products) ? fbData.products : []);
+          mergedList = Array.isArray(fbData) ? fbData : Array.isArray(fbData.products) ? fbData.products : [];
         }
       }
+
+      if (offlineRes && offlineRes.ok) {
+        const offData = await offlineRes.json();
+        const offList = Array.isArray(offData) ? offData : [];
+        const normalizedOffline = offList.map((op) => ({
+          _id: `offline-${op._id}`,
+          offlineProductId: op._id,
+          name: op.title,
+          productId: op.sku,
+          sku: op.sku,
+          hsn: op.hsn || "8507",
+          hsnCode: op.hsn || "8507",
+          category: op.category || "Offline",
+          unit: op.unit || "Units",
+          price: Number(op.sellingPrice) || 0,
+          gstPercent: Number(op.gstPercent ?? 18),
+          taxMode: op.taxMode === "inclusive" ? "inclusive" : "exclusive",
+          description: "",
+          isOfflineProduct: true,
+          isVisible: false,
+          isPublished: false,
+          status: "unpublished"
+        }));
+        mergedList = [...mergedList, ...normalizedOffline];
+      }
+      setProductsCatalog(mergedList);
       if (custRes.ok) {
         const cData = await custRes.json();
         setCustomersList(Array.isArray(cData) ? cData : Array.isArray(cData.customers) ? cData.customers : []);
@@ -394,20 +424,24 @@ const QuotationManagementPage = () => {
   // Add Item to Line Items
   const handleAddItem = (product = null) => {
     if (product) {
-      const isUnpub = product.isVisible === false || product.isPublished === false || product.status === "unpublished" || product.status === "draft";
+      const isUnpub = product.isOfflineProduct || product.isVisible === false || product.isPublished === false || product.status === "unpublished" || product.status === "draft";
+      const itemInclusive = product.taxMode === "inclusive"
+        ? true
+        : (product.taxMode === "exclusive" ? false : formData.taxPreference === "inclusive");
       const newItem = {
-        productId: product.productId || product._id || "",
-        productRef: product._id || "",
+        productId: product.isOfflineProduct ? (product.sku || "") : (product.productId || product._id || ""),
+        productRef: product.offlineProductId || product._id || "",
         name: product.name || "Product Item",
-        description: product.description ? String(product.description).trim() : "",
+        description: product.isOfflineProduct ? "" : (product.description ? String(product.description).trim() : ""),
+        hsn: product.hsnCode || product.hsn || "",
         sku: product.sku ? String(product.sku) : "",
         quantity: 1,
         unitPrice: Number(product.price) || 0,
-        isTaxInclusive: formData.taxPreference === "inclusive",
+        isTaxInclusive: itemInclusive,
         isUnpublished: isUnpub,
         discountPercent: 0,
         discountAmount: 0,
-        gstPercent: Number(product.gstPercent) || 18
+        gstPercent: product.gstPercent !== undefined && product.gstPercent !== null ? Number(product.gstPercent) : 18
       };
       setItems((prev) => {
         if (prev.length === 1 && (!prev[0].name || !prev[0].name.trim()) && Number(prev[0].unitPrice || 0) === 0) {
@@ -1542,7 +1576,7 @@ const QuotationManagementPage = () => {
             <div className="q-page-header">
               <div className="q-header-title">
                 <span className="q-eyebrow">COMMERCIAL ESTIMATES</span>
-                <h1>5. Quotation Management</h1>
+                <h1>Quotation Management</h1>
                 <p>
                   Create quotations manually or using saved products, edit pricing and discounts, preview, download A4 PDFs, and convert approved quotations into invoices.
                 </p>
@@ -1704,12 +1738,7 @@ const QuotationManagementPage = () => {
 
             {/* Quotations Table */}
             <div className="q-table-container">
-              {loading ? (
-                <div className="q-loading-state">
-                  <div className="q-spinner"></div>
-                  <p>Loading commercial quotations...</p>
-                </div>
-              ) : filteredQuotations.length === 0 ? (
+              {filteredQuotations.length === 0 ? (
                 <div className="q-empty-state">
                   <FileText size={52} color="#94a3b8" />
                   <h3>No Quotations Found</h3>

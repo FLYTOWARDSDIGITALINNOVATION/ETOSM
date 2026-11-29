@@ -113,7 +113,7 @@ const AdminShippingSettings = () => {
 
   return (
     <AdminLayout>
-      <div className="admin-settings-container">
+      <div className="admin-settings-container shipping-settings-centered">
         <h2>Store Settings</h2>
         {message && (
           <div className={`settings-msg ${message.includes("success") ? "success" : "error"}`}>

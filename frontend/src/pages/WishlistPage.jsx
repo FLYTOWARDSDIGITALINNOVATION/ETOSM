@@ -29,14 +29,16 @@ const WishlistPage = () => {
                <Heart className="floating-heart-icon" size={40} />
             </div>
             
-            <h2 className="luxury-title">The Gallery of Love</h2>
+            <h2 className="luxury-title">
+              Your Saved <span>Wishlist</span>
+            </h2>
             <p className="luxury-subtitle">
-              Your wishlist is currently a blank canvas. Start curating <br /> 
-              your favorite high-grip essentials for your collection.
+              Your wishlist is currently empty. Browse and save your favorite
+              electronic components, battery packs, and BMS solutions here.
             </p>
 
-            <Link to="/" className="shop-collection-btn">
-               Explore Collection
+            <Link to="/all-products" className="shop-collection-btn">
+               Explore Products
             </Link>
           </div>
         ) : (

@@ -32,6 +32,7 @@ import AddCategory from "./admin/AddCategory";
 import AddProduct from "./admin/AddProduct";
 import AdminBestsellersPage from "./admin/AdminBestsellersPage";
 import ProductManagementPage from "./admin/ProductManagementPage";
+import OfflineProductsPage from "./admin/OfflineProductsPage";
 import RemoveProductPage from "./admin/ProductManagementPage";
 import CreateInvoicePage from "./admin/CreateInvoicePage";
 import PaidInvoicesPage from "./admin/PaidInvoicesPage";
@@ -83,6 +84,8 @@ function App() {
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/order-success" element={<OrderSuccess />} />
             <Route path="/product/:id" element={<ProductDetailPage />} />
+            <Route path="/category/bms-products" element={<Navigate to="/category/battery-management-system" replace />} />
+            <Route path="/category/bms" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/:category" element={<CategoryProducts />} />
             <Route path="/category/:category/:subcategory" element={<SubcategoryProductsPage />} />
             <Route path="/battery-packs-products" element={<Navigate to="/category/battery-packs-products" replace />} />
@@ -96,6 +99,7 @@ function App() {
             {/* Admin */}
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/products" element={<ProductManagementPage />} />
+            <Route path="/admin/offline-products" element={<OfflineProductsPage />} />
             <Route path="/admin/bestsellers" element={<AdminBestsellersPage />} />
             <Route path="/admin/create-invoice" element={<CreateInvoicePage />} />
             <Route path="/admin/invoices" element={<CreateInvoicePage />} />

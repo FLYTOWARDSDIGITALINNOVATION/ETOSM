@@ -25,6 +25,9 @@ export function categoryToSlug(categoryName) {
   if (key === "batterypacks" || key === "batterypacksproducts") {
     return "battery-packs";
   }
+  if (key === "bms" || key === "bmsproducts") {
+    return "battery-management-system";
+  }
 
   return cleaned.replace(/-products$/i, "");
 }
@@ -117,6 +120,8 @@ export function getCategorySeoContent(slugOrName, displayTitle = "") {
       metaTitle: "Battery Packs and Power Solutions | EToSM Technology",
       metaDescription:
         "Explore battery packs, Lithium-Ion batteries, LiFePO4 batteries, and accessories from EToSM Technology for various electronic and industrial applications.",
+      twitterTitle: "Category - Battery Packs-ETOSM Technology",
+      collectionPageName: "Battery Packs-ETOSM Technology",
       canonicalUrl: "https://etosmtechnology.in/category/battery-packs",
       section1: {
         h1: "Battery Packs for Different Power Requirements",
@@ -299,8 +304,22 @@ export function getCategorySeoContent(slugOrName, displayTitle = "") {
     }
   };
 
+  const singularKey = key ? key.replace(/s$/, "") : "";
+  const isBmsAlias =
+    key === "bms" ||
+    key === "bmssolution" ||
+    key === "bmssolutions" ||
+    key === "batterymanagement" ||
+    key === "batterymanagementsystem" ||
+    key === "batterymanagementsystems";
+  if (isBmsAlias && contentMap.bms) {
+    return contentMap.bms;
+  }
   if (key && contentMap[key]) {
     return contentMap[key];
+  }
+  if (singularKey && contentMap[singularKey]) {
+    return contentMap[singularKey];
   }
 
   const title = (displayTitle || slugOrName || "Category").toUpperCase();

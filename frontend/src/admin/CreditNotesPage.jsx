@@ -29,6 +29,7 @@ import {
 import jsPDF from "jspdf";
 import { generateEtosmCreditNotePdf, printEtosmCreditNotePdf } from "../utils/invoicePdfGenerator";
 import AdminLayout from "./AdminLayout";
+import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./CreditNotesPage.css";
 
 const CREDIT_REASONS = [
@@ -51,9 +52,10 @@ const CreditNotesPage = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  // State
-  const [creditNotes, setCreditNotes] = useState([]);
-  const [stats, setStats] = useState({
+  // State (instant from cache so page renders without spinner)
+  const initialCache = getAdminSectionCache("credit_notes");
+  const [creditNotes, setCreditNotes] = useState(() => initialCache?.items || []);
+  const [stats, setStats] = useState(() => initialCache?.stats || {
     totalCount: 0,
     totalCreditValue: 0,
     appliedValue: 0,
@@ -62,7 +64,6 @@ const CreditNotesPage = () => {
     appliedCount: 0,
     refundedCount: 0
   });
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -73,29 +74,13 @@ const CreditNotesPage = () => {
 
   // Modals
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editingCN, setEditingCN] = useState(null);
+  const [revisionReason, setRevisionReason] = useState("");
   const [previewCN, setPreviewCN] = useState(null);
   const [statusModalCN, setStatusModalCN] = useState(null);
 
   // Credit Eligibility State (BUG-023: Over-credit Prevention)
   const [creditEligibility, setCreditEligibility] = useState(null);
-
-  // Revision Modal State (BUG-022: In-place Credit Note Revision)
-  const [revisionModalOpen, setRevisionModalOpen] = useState(false);
-  const [revisionCN, setRevisionCN] = useState(null);
-  const [revisionForm, setRevisionForm] = useState({
-    customerName: "",
-    customerPhone: "",
-    customerEmail: "",
-    customerCompany: "",
-    customerAddress: "",
-    customerGstin: "",
-    reason: "Goods Returned",
-    notes: "",
-    refundMode: "Bank Transfer",
-    refundReference: "",
-    revisionReason: ""
-  });
-  const [savingRevision, setSavingRevision] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -151,19 +136,18 @@ const CreditNotesPage = () => {
   // Fetch Credit Notes
   const fetchCreditNotes = async () => {
     try {
-      setLoading(true);
       const res = await fetch(`${API_BASE_URL}/admin/credit-notes`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       const data = await res.json();
-      setCreditNotes(Array.isArray(data.creditNotes) ? data.creditNotes : []);
+      const list = Array.isArray(data.creditNotes) ? data.creditNotes : [];
+      setCreditNotes(list);
       if (data.stats) setStats(data.stats);
+      setAdminSectionCache("credit_notes", { items: list, stats: data.stats || null });
     } catch (err) {
       console.error("Failed to load credit notes:", err);
       showToast("Error loading credit notes", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -208,6 +192,8 @@ const CreditNotesPage = () => {
   // Open Create Modal
   const handleOpenCreateModal = async () => {
     const nextNum = await fetchNextNumber();
+    setEditingCN(null);
+    setRevisionReason("");
     setFormData({
       creditNoteNumber: nextNum,
       creditNoteDate: new Date().toISOString().split("T")[0],
@@ -243,22 +229,103 @@ const CreditNotesPage = () => {
     setCreateModalOpen(true);
   };
 
-  // Select Linked Invoice (with BUG-023 Credit Eligibility & Over-credit tracking)
+  // Open Edit Modal (Reuses the full Issue Credit Note modal in authorised revision mode)
+  const handleOpenEditModal = async (cn) => {
+    setEditingCN(cn);
+    setRevisionReason("");
+    const formattedDate = cn.creditNoteDate
+      ? new Date(cn.creditNoteDate).toISOString().split("T")[0]
+      : new Date().toISOString().split("T")[0];
+    const mappedItems = Array.isArray(cn.items) && cn.items.length > 0
+      ? cn.items.map((it) => ({
+          productId: it.productId || "",
+          name: it.name || "",
+          description: it.description || "",
+          sku: it.sku || "",
+          quantity: Math.max(1, Number(it.quantity) || 1),
+          unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+          gstPercent: Number(it.gstPercent) >= 0 ? Number(it.gstPercent) : 18
+        }))
+      : [
+          {
+            name: "",
+            description: "",
+            sku: "",
+            quantity: 1,
+            unitPrice: 0,
+            gstPercent: 18
+          }
+        ];
+
+    setFormData({
+      creditNoteNumber: cn.creditNoteNumber || "",
+      creditNoteDate: formattedDate,
+      invoiceId: cn.invoiceId || "",
+      invoiceNumber: cn.invoiceNumber || "",
+      customerId: cn.customerId || "",
+      customerName: cn.customerName || "",
+      customerEmail: cn.customerEmail || "",
+      customerPhone: cn.customerPhone || "",
+      customerCompany: cn.customerCompany || "",
+      customerAddress: cn.customerAddress || "",
+      customerGstin: cn.customerGstin || "",
+      placeOfSupply: cn.placeOfSupply || "Tamil Nadu (33)",
+      reason: cn.reason || "Goods Returned",
+      items: mappedItems,
+      status: cn.status || "Issued",
+      deductFromInvoiceBalance: cn.status === "Applied to Invoice" || Boolean(cn.appliedInvoiceNumber),
+      refundMode: cn.refundMode || "Bank Transfer",
+      refundReference: cn.refundReference || "",
+      notes: cn.notes || ""
+    });
+    setCreditEligibility(null);
+    setInvoiceSearchFilter("");
+    setCreateModalOpen(true);
+
+    if (cn.invoiceId) {
+      try {
+        const elRes = await fetch(
+          `${API_BASE_URL}/admin/invoices/${cn.invoiceId}/credit-eligibility?excludeCreditNoteId=${cn._id}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (elRes.ok) {
+          const elData = await elRes.json();
+          setCreditEligibility(elData);
+        }
+      } catch (err) {
+        console.error("Eligibility check error:", err);
+      }
+    }
+  };
+
+  // Select Linked Invoice (with BUG-023 & BUG-005 Credit Eligibility & Inclusive Tax Extraction)
   const handleSelectInvoice = async (invId) => {
+    if (!invId) {
+      setCreditEligibility(null);
+      setFormData((prev) => ({
+        ...prev,
+        invoiceId: "",
+        invoiceNumber: ""
+      }));
+      return;
+    }
     const inv = availableInvoices.find((i) => i._id === invId);
     if (!inv) return;
 
     let eligibleList = null;
+    let eligibilityPayload = null;
     try {
-      const elRes = await fetch(`${API_BASE_URL}/admin/invoices/${inv._id}/credit-eligibility`, {
+      const excludeParam = editingCN ? `?excludeCreditNoteId=${editingCN._id}` : "";
+      const elRes = await fetch(`${API_BASE_URL}/admin/invoices/${inv._id}/credit-eligibility${excludeParam}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (elRes.ok) {
         const elData = await elRes.json();
+        eligibilityPayload = elData;
         setCreditEligibility(elData);
-        eligibleList = elData.eligibleItems;
+        eligibleList = elData.eligibleItems || elData.items;
         if (elData.isFullyCredited) {
-          showToast(`Warning: Invoice #${inv.invoiceNumber} is already fully credited (₹${elData.totalPreviouslyCredited.toLocaleString("en-IN")})!`, "error");
+          showToast(`Blocked: Invoice #${inv.invoiceNumber} is already fully credited (₹${Number(elData.totalPreviouslyCredited || 0).toLocaleString("en-IN")}). Remaining eligibility is ₹0.`, "error");
         }
       }
     } catch (err) {
@@ -274,23 +341,35 @@ const CreditNotesPage = () => {
           sku: item.sku || "",
           quantity: Math.max(1, item.remainingEligibleQuantity > 0 ? item.remainingEligibleQuantity : 1),
           maxEligibleQty: item.remainingEligibleQuantity,
-          originalQty: item.originalQuantity,
-          alreadyCreditedQty: item.alreadyCreditedQuantity,
+          originalQty: item.originalQuantity ?? item.invoicedQuantity,
+          alreadyCreditedQty: item.alreadyCreditedQuantity ?? item.previouslyCreditedQuantity ?? 0,
           unitPrice: Math.max(0, Number(item.unitPrice) || 0),
           gstPercent: Number(item.gstPercent) >= 0 ? Number(item.gstPercent) : 18
         }));
       } else if (Array.isArray(inv.items) && inv.items.length > 0) {
-        finalItems = inv.items.map((i) => ({
-          name: i.name,
-          description: i.description || "",
-          sku: i.sku || "",
-          quantity: Math.max(1, Number(i.quantity) || 1),
-          maxEligibleQty: Number(i.quantity) || 1,
-          originalQty: Number(i.quantity) || 1,
-          alreadyCreditedQty: 0,
-          unitPrice: Math.max(0, Number(i.unitPrice) || 0),
-          gstPercent: Number(i.gstPercent) >= 0 ? Number(i.gstPercent) : 18
-        }));
+        finalItems = inv.items.map((i) => {
+          const qty = Math.max(1, Number(i.quantity) || 1);
+          const gstPct = Number(i.gstPercent) >= 0 ? Number(i.gstPercent) : 18;
+          const isInclusive = Boolean(i.isTaxInclusive || inv.taxPreference === "inclusive");
+          const taxableUnit = Number(i.baseUnitPrice) > 0
+            ? Number(i.baseUnitPrice)
+            : Number(i.taxableAmount) > 0
+              ? Number((Number(i.taxableAmount) / qty).toFixed(2))
+              : isInclusive && gstPct > 0
+                ? Number((Number(i.unitPrice || 0) / (1 + gstPct / 100)).toFixed(2))
+                : Number(i.unitPrice) || 0;
+          return {
+            name: i.name,
+            description: i.description || "",
+            sku: i.sku || "",
+            quantity: qty,
+            maxEligibleQty: qty,
+            originalQty: qty,
+            alreadyCreditedQty: 0,
+            unitPrice: Math.max(0, taxableUnit),
+            gstPercent: gstPct
+          };
+        });
       } else {
         finalItems = prev.items;
       }
@@ -310,7 +389,9 @@ const CreditNotesPage = () => {
         items: finalItems
       };
     });
-    showToast(`Loaded invoice #${inv.invoiceNumber} with eligible quantities`);
+    if (!eligibilityPayload?.isFullyCredited) {
+      showToast(`Loaded invoice #${inv.invoiceNumber} with eligible quantities`);
+    }
   };
 
   // Select Saved Customer
@@ -421,12 +502,31 @@ const CreditNotesPage = () => {
       return;
     }
 
-    // BUG-023: Over-credit validation check against remaining eligible quantity
+    // BUG-005 / BUG-023: Over-credit validation check against remaining eligible quantity & invoice total
+    if (creditEligibility) {
+      if (creditEligibility.isFullyCredited) {
+        showToast("Blocked: This invoice is already fully credited (Remaining Eligible: ₹0).", "error");
+        return;
+      }
+      if (calculations.totalCreditAmount > Number(creditEligibility.remainingEligibleAmount || 0) + 1.0) {
+        showToast(
+          `Over-credit error: Total credit (₹${calculations.totalCreditAmount.toFixed(2)}) exceeds remaining eligible balance (₹${Number(creditEligibility.remainingEligibleAmount || 0).toFixed(2)}).`,
+          "error"
+        );
+        return;
+      }
+    }
+
     for (const it of formData.items) {
       if (it.maxEligibleQty !== undefined && Number(it.quantity) > Number(it.maxEligibleQty)) {
         showToast(`Over-credit error: "${it.name}" has only ${it.maxEligibleQty} remaining eligible unit(s).`, "error");
         return;
       }
+    }
+
+    if (editingCN && !revisionReason.trim()) {
+      showToast("Mandatory: Please provide a revision reason for statutory audit trail.", "error");
+      return;
     }
 
     setSubmitting(true);
@@ -439,11 +539,17 @@ const CreditNotesPage = () => {
         cgstTotal: calculations.cgstTotal,
         sgstTotal: calculations.sgstTotal,
         igstTotal: calculations.igstTotal,
-        totalCreditAmount: calculations.totalCreditAmount
+        totalCreditAmount: calculations.totalCreditAmount,
+        ...(editingCN ? { revisionReason: revisionReason.trim() } : {})
       };
 
-      const res = await fetch(`${API_BASE_URL}/admin/credit-notes`, {
-        method: "POST",
+      const isEdit = Boolean(editingCN);
+      const url = isEdit
+        ? `${API_BASE_URL}/admin/credit-notes/${editingCN._id}`
+        : `${API_BASE_URL}/admin/credit-notes`;
+
+      const res = await fetch(url, {
+        method: isEdit ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
@@ -452,10 +558,16 @@ const CreditNotesPage = () => {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to create credit note");
+      if (!res.ok) throw new Error(data.message || (isEdit ? "Failed to update credit note" : "Failed to create credit note"));
 
-      showToast(`Credit Note #${payload.creditNoteNumber} issued successfully!`);
+      showToast(
+        isEdit
+          ? `Credit Note #${payload.creditNoteNumber} updated successfully!`
+          : `Credit Note #${payload.creditNoteNumber} issued successfully!`
+      );
       setCreateModalOpen(false);
+      setEditingCN(null);
+      setRevisionReason("");
       fetchCreditNotes();
     } catch (err) {
       console.error("Save CN error:", err);
@@ -514,59 +626,6 @@ const CreditNotesPage = () => {
       }
     } catch (err) {
       showToast(err.message || "Failed to delete credit note", "error");
-    }
-  };
-
-  // BUG-022: Handle In-place Revision of an Issued Credit Note
-  const handleOpenRevisionModal = (cn) => {
-    setRevisionCN(cn);
-    setRevisionForm({
-      customerName: cn.customerName || "",
-      customerPhone: cn.customerPhone || "",
-      customerEmail: cn.customerEmail || "",
-      customerCompany: cn.customerCompany || "",
-      customerAddress: cn.customerAddress || "",
-      customerGstin: cn.customerGstin || "",
-      reason: cn.reason || "Goods Returned",
-      notes: cn.notes || "",
-      refundMode: cn.refundMode || "Bank Transfer",
-      refundReference: cn.refundReference || "",
-      revisionReason: ""
-    });
-    setRevisionModalOpen(true);
-  };
-
-  const handleSaveRevision = async () => {
-    if (!revisionCN) return;
-    if (!revisionForm.revisionReason.trim()) {
-      showToast("Mandatory: Please provide a reason for credit note revision", "error");
-      return;
-    }
-
-    setSavingRevision(true);
-    try {
-      const res = await fetch(`${API_BASE_URL}/admin/credit-notes/${revisionCN._id}/revise`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(revisionForm)
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to revise credit note");
-      }
-
-      showToast(`Credit Note #${revisionCN.creditNoteNumber} revised successfully! (Rev ${data.creditNote?.revisionCount || 1})`);
-      setRevisionModalOpen(false);
-      setRevisionCN(null);
-      fetchCreditNotes();
-    } catch (err) {
-      console.error("Revision error:", err);
-      showToast(err.message || "Failed to revise credit note", "error");
-    } finally {
-      setSavingRevision(false);
     }
   };
 
@@ -693,7 +752,7 @@ const CreditNotesPage = () => {
         <div className="cn-page-header">
           <div className="header-title-box">
             <span className="cn-eyebrow">ACCOUNTING ADJUSTMENTS & RETURNS</span>
-            <h1>8. Credit Notes</h1>
+            <h1>Credit Notes</h1>
             <p>
               Issue, manage, and track credit notes for goods returned, billing corrections, discounts, and order cancellations. Deduct directly from invoice balances or issue customer refunds.
             </p>
@@ -808,12 +867,7 @@ const CreditNotesPage = () => {
 
         {/* Credit Notes Table */}
         <div className="cn-table-container">
-          {loading ? (
-            <div className="cn-loading-box">
-              <div className="cn-spinner"></div>
-              <p>Loading credit notes records...</p>
-            </div>
-          ) : filteredCreditNotes.length === 0 ? (
+          {filteredCreditNotes.length === 0 ? (
             <div className="cn-empty-box">
               <FileText size={48} color="#94a3b8" />
               <h3>No Credit Notes Found</h3>
@@ -918,8 +972,8 @@ const CreditNotesPage = () => {
                           {cn.status !== "Cancelled" && (
                             <button
                               className="action-icon revise"
-                              onClick={() => handleOpenRevisionModal(cn)}
-                              title="Revise Credit Note (Statutory Safe)"
+                              onClick={() => handleOpenEditModal(cn)}
+                              title="Edit Credit Note"
                             >
                               <Edit3 size={15} />
                             </button>
@@ -948,19 +1002,23 @@ const CreditNotesPage = () => {
           )}
         </div>
 
-        {/* MODAL 1: ISSUE CREDIT NOTE MODAL */}
+        {/* MODAL 1: ISSUE / EDIT CREDIT NOTE MODAL */}
         {createModalOpen && (
-          <div className="modal-backdrop" onClick={() => setCreateModalOpen(false)}>
+          <div className="modal-backdrop" onClick={() => { setCreateModalOpen(false); setEditingCN(null); }}>
             <div className="cn-form-modal" onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
                 <div>
-                  <span className="modal-eyebrow">NEW CREDIT ADJUSTMENT</span>
-                  <h2>Issue Credit Note</h2>
+                  <span className="modal-eyebrow">
+                    {editingCN ? `EDIT CREDIT ADJUSTMENT • REV ${editingCN.revisionCount || 0}` : "NEW CREDIT ADJUSTMENT"}
+                  </span>
+                  <h2>{editingCN ? `Edit Credit Note #${editingCN.creditNoteNumber}` : "Issue Credit Note"}</h2>
                   <p className="modal-subtitle">
-                    Credit notes can be linked to an existing invoice to offset balances or issued standalone for returns.
+                    {editingCN
+                      ? "Update client details, linked invoice, or add/edit credited products and line items."
+                      : "Credit notes can be linked to an existing invoice to offset balances or issued standalone for returns."}
                   </p>
                 </div>
-                <button className="modal-close" onClick={() => setCreateModalOpen(false)}>
+                <button className="modal-close" onClick={() => { setCreateModalOpen(false); setEditingCN(null); }}>
                   <X size={20} />
                 </button>
               </div>
@@ -1040,6 +1098,8 @@ const CreditNotesPage = () => {
                       type="text"
                       value={formData.creditNoteNumber}
                       onChange={(e) => setFormData({ ...formData, creditNoteNumber: e.target.value })}
+                      readOnly={Boolean(editingCN)}
+                      style={editingCN ? { background: "#f1f5f9", color: "#475569", cursor: "not-allowed" } : undefined}
                       required
                     />
                   </div>
@@ -1066,18 +1126,6 @@ const CreditNotesPage = () => {
                     </select>
                   </div>
                 </div>
-
-                {creditEligibility && (
-                  <div className={`cn-eligibility-summary ${creditEligibility.isFullyCredited ? "full" : "partial"}`} style={{ margin: "0 0 16px 0", padding: "10px 14px", background: creditEligibility.isFullyCredited ? "#fef2f2" : "#f0fdf4", border: `1px solid ${creditEligibility.isFullyCredited ? "#fecaca" : "#bbf7d0"}`, borderRadius: "8px", display: "flex", alignItems: "center", gap: "10px", fontSize: "12px", color: creditEligibility.isFullyCredited ? "#991b1b" : "#166534" }}>
-                    <ShieldCheck size={18} />
-                    <div style={{ flex: 1 }}>
-                      <strong>Credit Eligibility (BUG-023):</strong> Invoiced: ₹{Number(creditEligibility.totalInvoicedAmount || 0).toLocaleString("en-IN")} • Credited so far: ₹{Number(creditEligibility.totalPreviouslyCredited || 0).toLocaleString("en-IN")} ({creditEligibility.priorCreditNotesCount} prior CN) • Remaining Eligible: <strong>₹{Number(creditEligibility.remainingEligibleAmount || 0).toLocaleString("en-IN")}</strong>
-                    </div>
-                    {creditEligibility.isFullyCredited && (
-                      <span style={{ background: "#dc2626", color: "white", padding: "2px 8px", borderRadius: "4px", fontSize: "11px", fontWeight: "700" }}>Fully Credited</span>
-                    )}
-                  </div>
-                )}
 
                 <div className="form-grid-3">
                   <div className="cn-form-group">
@@ -1256,6 +1304,47 @@ const CreditNotesPage = () => {
                         placeholder="Remarks regarding return condition or refund reference..."
                       />
                     </div>
+
+                    {editingCN && (
+                      <>
+                        <div className="form-grid-2 mt-12">
+                          <div className="cn-form-group">
+                            <label>Place of Supply</label>
+                            <input
+                              type="text"
+                              value={formData.placeOfSupply}
+                              onChange={(e) => setFormData({ ...formData, placeOfSupply: e.target.value })}
+                            />
+                          </div>
+                          <div className="cn-form-group">
+                            <label>Refund Mode</label>
+                            <select
+                              value={formData.refundMode}
+                              onChange={(e) => setFormData({ ...formData, refundMode: e.target.value })}
+                            >
+                              <option value="Bank Transfer">Bank Transfer</option>
+                              <option value="UPI">UPI</option>
+                              <option value="Credit Adjustment">Credit Adjustment</option>
+                              <option value="Cash">Cash</option>
+                              <option value="Cheque">Cheque</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="cn-form-group mt-12">
+                          <label style={{ color: "#b45309", fontWeight: "700" }}>
+                            Mandatory Revision Reason (Auditor Audit Trail) *
+                          </label>
+                          <input
+                            type="text"
+                            value={revisionReason}
+                            onChange={(e) => setRevisionReason(e.target.value)}
+                            placeholder="e.g. Corrected returned item quantity / tax / buyer GSTIN"
+                            style={{ borderColor: "#f59e0b", background: "#fffdf5" }}
+                            required
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <div className="summary-right">
@@ -1274,14 +1363,38 @@ const CreditNotesPage = () => {
                   </div>
                 </div>
 
-                <div className="modal-actions-bar">
-                  <button type="button" className="cn-btn secondary" onClick={() => setCreateModalOpen(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="cn-btn primary" disabled={submitting}>
-                    {submitting ? "Issuing Credit Note..." : `Issue Credit Note (₹${calculations.totalCreditAmount.toFixed(2)})`}
-                  </button>
-                </div>
+                {(() => {
+                  const isOverCreditBlocked = Boolean(
+                    creditEligibility &&
+                    (creditEligibility.isFullyCredited ||
+                      calculations.totalCreditAmount > Number(creditEligibility.remainingEligibleAmount || 0) + 1.0)
+                  );
+                  return (
+                    <div className="modal-actions-bar">
+                      <button
+                        type="button"
+                        className="cn-btn secondary"
+                        onClick={() => { setCreateModalOpen(false); setEditingCN(null); }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="cn-btn primary"
+                        disabled={submitting || isOverCreditBlocked}
+                        title={isOverCreditBlocked ? "Blocked: Credit amount exceeds remaining eligible invoice balance" : ""}
+                      >
+                        {isOverCreditBlocked
+                          ? "Credit Blocked (Exceeds Eligible Balance)"
+                          : submitting
+                            ? (editingCN ? "Saving Revision..." : "Issuing Credit Note...")
+                            : (editingCN
+                              ? `Save Revision (₹${calculations.totalCreditAmount.toFixed(2)})`
+                              : `Issue Credit Note (₹${calculations.totalCreditAmount.toFixed(2)})`)}
+                      </button>
+                    </div>
+                  );
+                })()}
               </form>
             </div>
           </div>
@@ -1414,141 +1527,6 @@ const CreditNotesPage = () => {
                     </div>
                   </button>
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL 4: REVISE CREDIT NOTE MODAL (BUG-022) */}
-        {revisionModalOpen && revisionCN && (
-          <div className="modal-backdrop" onClick={() => setRevisionModalOpen(false)}>
-            <div className="cn-form-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "600px" }}>
-              <div className="modal-header">
-                <div>
-                  <h3 style={{ display: "flex", alignItems: "center", gap: "8px", margin: 0 }}>
-                    <Edit3 size={18} color="#e3000f" />
-                    Revise Credit Note #{revisionCN.creditNoteNumber}
-                  </h3>
-                  <p className="modal-subtitle" style={{ margin: "4px 0 0" }}>
-                    In-place correction preserving Credit Note sequence identifier
-                  </p>
-                </div>
-                <button className="modal-close" onClick={() => setRevisionModalOpen(false)}>
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="modal-body" style={{ padding: "16px 20px" }}>
-                <div style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "10px 14px", borderRadius: "8px", fontSize: "12px", color: "#065f46", marginBottom: "16px", display: "flex", alignItems: "center", gap: "8px" }}>
-                  <ShieldCheck size={16} />
-                  <span>
-                    Statutory Rule: Credit note identifier <strong>#{revisionCN.creditNoteNumber}</strong> is preserved. Revision count: <strong>Rev {revisionCN.revisionCount || 0}</strong>.
-                  </span>
-                </div>
-
-                <div className="form-grid-2">
-                  <div className="cn-form-group">
-                    <label>Customer Name *</label>
-                    <input
-                      type="text"
-                      value={revisionForm.customerName}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, customerName: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="cn-form-group">
-                    <label>Customer Phone</label>
-                    <input
-                      type="text"
-                      value={revisionForm.customerPhone}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, customerPhone: e.target.value })}
-                    />
-                  </div>
-                  <div className="cn-form-group">
-                    <label>Customer Email</label>
-                    <input
-                      type="email"
-                      value={revisionForm.customerEmail}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, customerEmail: e.target.value })}
-                    />
-                  </div>
-                  <div className="cn-form-group">
-                    <label>Company / Firm</label>
-                    <input
-                      type="text"
-                      value={revisionForm.customerCompany}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, customerCompany: e.target.value })}
-                    />
-                  </div>
-                  <div className="cn-form-group" style={{ gridColumn: "1 / -1" }}>
-                    <label>Customer Address</label>
-                    <textarea
-                      rows={2}
-                      value={revisionForm.customerAddress}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, customerAddress: e.target.value })}
-                    />
-                  </div>
-                  <div className="cn-form-group">
-                    <label>Customer GSTIN</label>
-                    <input
-                      type="text"
-                      value={revisionForm.customerGstin}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, customerGstin: e.target.value.toUpperCase() })}
-                    />
-                  </div>
-                  <div className="cn-form-group">
-                    <label>Credit Reason</label>
-                    <select
-                      value={revisionForm.reason}
-                      onChange={(e) => setRevisionForm({ ...revisionForm, reason: e.target.value })}
-                    >
-                      {CREDIT_REASONS.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="cn-form-group" style={{ marginTop: "12px" }}>
-                  <label>Notes / Terms</label>
-                  <textarea
-                    rows={2}
-                    value={revisionForm.notes}
-                    onChange={(e) => setRevisionForm({ ...revisionForm, notes: e.target.value })}
-                  />
-                </div>
-
-                <div className="cn-form-group" style={{ marginTop: "14px" }}>
-                  <label style={{ color: "#b45309", fontWeight: "700" }}>
-                    Mandatory Revision Reason (Auditor Audit Trail) *
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Buyer company GSTIN typo corrected or return reason updated"
-                    value={revisionForm.revisionReason}
-                    onChange={(e) => setRevisionForm({ ...revisionForm, revisionReason: e.target.value })}
-                    style={{ borderColor: "#f59e0b", background: "#fffdf5" }}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="modal-footer" style={{ padding: "14px 20px", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                <button
-                  type="button"
-                  className="cn-btn secondary"
-                  onClick={() => setRevisionModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="cn-btn primary"
-                  onClick={handleSaveRevision}
-                  disabled={savingRevision || !revisionForm.revisionReason.trim()}
-                >
-                  {savingRevision ? "Saving Revision..." : "Save Revision & Update History"}
-                </button>
               </div>
             </div>
           </div>

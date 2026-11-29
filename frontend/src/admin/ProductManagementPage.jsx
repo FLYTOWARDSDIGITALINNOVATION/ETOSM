@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import AdminLayout from "./AdminLayout";
-import { cacheGet, cacheSet } from "../utils/dataCache";
+import { cacheGet, cacheSet, getCachedAdminProducts, setCachedAdminProducts } from "../utils/dataCache";
 import "./ProductManagementPage.css";
 
 // Helper: Convert number to Indian currency words
@@ -57,10 +57,9 @@ const ProductManagementPage = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  // Main state
-  const [products, setProducts] = useState(() => cacheGet("admin_products_management") || []);
+  // Main state (instant from cache/localStorage so page renders without spinner)
+  const [products, setProducts] = useState(() => getCachedAdminProducts());
   const [categories, setCategories] = useState(() => cacheGet("all_categories_catalog") || []);
-  const [loading, setLoading] = useState(() => !(cacheGet("admin_products_management") && cacheGet("admin_products_management").length > 0));
 
   // Search & Filter
   const [searchTerm, setSearchTerm] = useState("");
@@ -110,18 +109,15 @@ const ProductManagementPage = () => {
 
   const fetchProducts = async () => {
     try {
-      if (!cacheGet("admin_products_management")) setLoading(true);
       const res = await fetch(`${API_BASE_URL}/admin/products-stats`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
       const pList = Array.isArray(data) ? data : [];
       setProducts(pList);
-      cacheSet("admin_products_management", pList);
+      setCachedAdminProducts(pList);
     } catch (err) {
       console.error("Failed to fetch products:", err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -800,9 +796,6 @@ const ProductManagementPage = () => {
         <div className="pm-header">
           <div className="pm-header-top">
             <div className="pm-title-area">
-              <span className="pm-module-tag">
-                <Package size={13} /> Admin Module 1
-              </span>
               <h1>Product Management</h1>
               <p>
                 Maintain product name, product ID, category, price, stock, and description.
@@ -1007,12 +1000,7 @@ const ProductManagementPage = () => {
         )}
 
         {/* Main Content: Table or Grid */}
-        {loading ? (
-          <div style={{ textAlign: "center", padding: "60px 20px", color: "#64748b" }}>
-            <div className="spinner" style={{ margin: "0 auto 12px" }}></div>
-            <p>Loading products and inventory data...</p>
-          </div>
-        ) : filteredProducts.length === 0 ? (
+        {filteredProducts.length === 0 ? (
           <div style={{ background: "white", padding: "60px 20px", textAlign: "center", borderRadius: "12px", border: "1px solid #e2e8f0" }}>
             <Package size={48} color="#cbd5e1" style={{ marginBottom: "12px" }} />
             <h3 style={{ margin: "0 0 6px", color: "#1e293b" }}>No Products Found</h3>

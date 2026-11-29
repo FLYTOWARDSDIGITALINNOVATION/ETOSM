@@ -1,61 +1,61 @@
 /* --- VARIABLES & BASE THEME --- */
 :root {
-  --boutique-pink: #d12c92;
-  --bg-editorial: #fff5f9;
-  --text-main: #1a1a1a;
-  --text-light: #666666;
+  --etosm-red: #e3000f;
+  --etosm-red-dark: #c8000d;
+  --bg-editorial: #f8fafc;
+  --text-main: #0f172a;
+  --text-light: #475569;
   --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
-  --glass-surface: rgba(255, 255, 255, 0.65);
-  --glass-border: rgba(255, 255, 255, 0.9);
-  --shadow-soft: 0 15px 40px -10px rgba(209, 44, 146, 0.1);
-  --shadow-hover: 0 30px 60px -15px rgba(209, 44, 146, 0.35);
+  --glass-surface: #ffffff;
+  --glass-border: #e2e8f0;
+  --shadow-soft: 0 12px 32px -10px rgba(15, 23, 42, 0.08);
+  --shadow-hover: 0 22px 45px -12px rgba(227, 0, 15, 0.22);
 }
 
 .wishlist-page-wrapper {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding-top: 100px;
-  background: linear-gradient(120deg, #fffcfd 0%, #fff0f7 50%, #fff0f0 100%);
-  background-size: 300% 300%;
-  animation: gradientFlow 10s ease infinite;
+  padding-top: 136px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 60%, #fff5f5 100%);
   overflow-x: hidden;
   position: relative;
 }
 
-/* Floating Orbs - Enhanced Movement */
+/* Subtle Brand Glow Orbs */
 .wishlist-page-wrapper::before,
 .wishlist-page-wrapper::after {
   content: '';
   position: absolute;
-  width: 60vw;
-  height: 60vw;
+  width: 55vw;
+  height: 55vw;
   border-radius: 40% 60% 70% 30% / 40% 50% 60% 50%;
-  filter: blur(100px);
+  filter: blur(110px);
   z-index: 0;
-  opacity: 0.5;
+  opacity: 0.4;
   animation: floatMorph 15s ease-in-out infinite alternate;
 }
 
 .wishlist-page-wrapper::before {
   top: -20%;
   left: -20%;
-  background: linear-gradient(to right, #ffeef8, #dbeafe);
+  background: linear-gradient(to right, #f1f5f9, #e2e8f0);
 }
 
 .wishlist-page-wrapper::after {
   bottom: -20%;
   right: -20%;
-  background: linear-gradient(to left, #fff0f5, #fce7f3);
+  background: linear-gradient(to left, #fff5f5, #fee2e2);
   animation-delay: -7s;
 }
 
 .wishlist-main {
   flex: 1;
-  padding: 40px 5% 100px;
+  padding: 28px 5% 80px;
   max-width: 1400px;
   margin: 0 auto;
   width: 100%;
+  box-sizing: border-box;
   position: relative;
   z-index: 1;
 }
@@ -102,12 +102,12 @@
 @keyframes heartBeat {
   0% {
     transform: scale(1);
-    filter: drop-shadow(0 0 0 rgba(209, 44, 146, 0));
+    filter: drop-shadow(0 0 0 rgba(227, 0, 15, 0));
   }
 
   15% {
-    transform: scale(1.2);
-    filter: drop-shadow(0 0 10px rgba(209, 44, 146, 0.4));
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 10px rgba(227, 0, 15, 0.35));
   }
 
   30% {
@@ -115,8 +115,8 @@
   }
 
   45% {
-    transform: scale(1.2);
-    filter: drop-shadow(0 0 10px rgba(209, 44, 146, 0.4));
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 10px rgba(227, 0, 15, 0.35));
   }
 
   60% {
@@ -154,26 +154,24 @@
 
 /* Breadcrumb / Back Button */
 .back-btn-container {
-  margin-bottom: 40px;
-  animation: slideInLeftBounce 1s var(--ease-out-expo) both;
+  margin-bottom: 24px;
+  animation: slideInLeftBounce 0.7s var(--ease-out-expo) both;
 }
 
 .classic-boutique-btn {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 28px;
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  gap: 10px;
+  padding: 10px 22px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 40px;
-  color: var(--text-main);
+  color: #334155;
   text-decoration: none;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* Bouncy transition */
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   position: relative;
   overflow: hidden;
 }
@@ -192,10 +190,10 @@
 
 .classic-boutique-btn:hover {
   background: white;
-  transform: translateX(5px) scale(1.05);
-  box-shadow: 0 10px 30px rgba(209, 44, 146, 0.15);
-  border-color: var(--boutique-pink);
-  color: var(--boutique-pink);
+  transform: translateX(4px);
+  box-shadow: 0 8px 20px rgba(227, 0, 15, 0.12);
+  border-color: var(--etosm-red);
+  color: var(--etosm-red);
 }
 
 .classic-boutique-btn:hover::before {
@@ -212,33 +210,23 @@
 
 /* Header Section */
 .editorial-title {
-  font-size: 3.5rem;
+  font-size: 2.8rem;
   font-weight: 800;
   color: var(--text-main);
-  margin-bottom: 50px;
-  padding-bottom: 25px;
-  border-bottom: 2px solid rgba(209, 44, 146, 0.08);
-  /* Fainter line */
+  margin-bottom: 36px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid #e2e8f0;
   display: flex;
   align-items: baseline;
-  gap: 20px;
+  gap: 16px;
   letter-spacing: -0.03em;
-  background: linear-gradient(90deg, #1a1a1a, #4a4a4a, #1a1a1a);
-  background-size: 200%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 8s linear infinite reverse, revealUp 1.2s var(--ease-out-expo) both;
 }
 
 .item-count {
-  font-size: 1.4rem;
-  font-weight: 500;
-  color: var(--boutique-pink);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--etosm-red);
   font-family: 'Plus Jakarta Sans', sans-serif;
-  -webkit-text-fill-color: var(--boutique-pink);
-  /* Override gradient text */
-  opacity: 0.8;
 }
 
 /* Empty State */
@@ -281,59 +269,61 @@
 }
 
 .icon-aesthetic-circle {
-  width: 130px;
-  height: 130px;
-  background: radial-gradient(circle at 30% 30%, #fff5fa, #ffe0f0);
+  width: 112px;
+  height: 112px;
+  background: radial-gradient(circle at 30% 30%, #fff5f5, #fee2e2);
+  border: 1px solid #fecaca;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 40px;
-  box-shadow: 0 20px 40px rgba(209, 44, 146, 0.12), inset 0 -5px 10px rgba(0, 0, 0, 0.02);
-  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  margin-bottom: 28px;
+  box-shadow: 0 14px 30px rgba(227, 0, 15, 0.12);
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .empty-state-container:hover .icon-aesthetic-circle {
-  transform: scale(1.1) rotate(5deg);
+  transform: scale(1.08);
 }
 
 .floating-heart-icon {
-  color: var(--boutique-pink);
-  filter: drop-shadow(0 8px 15px rgba(209, 44, 146, 0.3));
-  animation: heartBeat 2s infinite;
+  color: var(--etosm-red);
+  filter: drop-shadow(0 6px 12px rgba(227, 0, 15, 0.25));
+  animation: heartBeat 2.2s infinite;
 }
 
 .luxury-title {
-  font-size: 2.5rem;
-  background: linear-gradient(135deg, #1a1a1a 0%, #d12c92 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  margin-bottom: 20px;
+  font-size: 2.25rem;
+  color: #0f172a;
+  margin-bottom: 14px;
   font-weight: 800;
-  letter-spacing: -1px;
+  letter-spacing: -0.5px;
+}
+
+.luxury-title span {
+  color: var(--etosm-red);
 }
 
 .luxury-subtitle {
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   color: var(--text-light);
-  line-height: 1.7;
-  margin-bottom: 50px;
-  max-width: 550px;
+  line-height: 1.65;
+  margin-bottom: 34px;
+  max-width: 520px;
 }
 
 .shop-collection-btn {
-  padding: 18px 45px;
-  background: linear-gradient(45deg, #1a1a1a, #333);
+  padding: 15px 38px;
+  background: linear-gradient(135deg, #e3000f 0%, #c8000d 100%);
   color: white;
-  border-radius: 60px;
+  border-radius: 40px;
   text-decoration: none;
   font-weight: 700;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
   text-transform: uppercase;
-  font-size: 0.95rem;
-  transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+  font-size: 0.9rem;
+  transition: all 0.25s ease;
+  box-shadow: 0 8px 22px rgba(227, 0, 15, 0.28);
   position: relative;
   z-index: 1;
   overflow: hidden;
@@ -346,15 +336,16 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(45deg, var(--boutique-pink), #f542a8);
+  background: linear-gradient(135deg, #c8000d 0%, #991b1b 100%);
   z-index: -1;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.25s ease;
   opacity: 0;
 }
 
 .shop-collection-btn:hover {
-  transform: translateY(-5px) scale(1.03);
-  box-shadow: 0 20px 50px rgba(209, 44, 146, 0.5);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(227, 0, 15, 0.38);
+  color: #ffffff;
 }
 
 .shop-collection-btn:hover::before {
@@ -399,15 +390,14 @@
 
 .grid-item-reveal:hover>div {
   box-shadow: var(--shadow-hover);
-  border: 1px solid rgba(209, 44, 146, 0.1);
+  border: 1px solid rgba(227, 0, 15, 0.18);
 }
 
 /* Responsive */
 @media (max-width: 768px) {
   .wishlist-page-wrapper {
-    padding-top: 80px;
+    padding-top: 96px;
     background-size: 200% 200%;
-    /* Reduce animation load on mobile */
   }
 
   .wishlist-main {

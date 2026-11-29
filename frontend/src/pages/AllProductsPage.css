@@ -733,7 +733,12 @@
 
   .cat-icon-pills-row {
     width: 100%;
-    justify-content: flex-start;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow-x: visible;
+    gap: 12px 10px;
+    padding: 4px 0;
   }
 
   .cat-sort-wrap {
@@ -766,6 +771,34 @@
 
   .catalog-content-container {
     padding: 0 10px;
+  }
+
+  .cat-icon-pills-row {
+    gap: 10px 6px;
+  }
+
+  .cat-pill-btn {
+    min-width: 0;
+    width: calc(33.33% - 6px);
+    max-width: none;
+    padding: 4px 2px;
+    gap: 6px;
+    flex-shrink: 1;
+  }
+
+  .cat-pill-circle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cat-pill-label {
+    font-size: 11px;
+    max-width: 100%;
+  }
+
+  .cat-pill-label .pill-line {
+    white-space: normal;
+    word-break: break-word;
   }
 
   /* 2 Cards Per Row Mobile Styling */

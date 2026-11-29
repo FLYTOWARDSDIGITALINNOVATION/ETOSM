@@ -17,15 +17,15 @@ import {
   Loader2
 } from "lucide-react";
 import AdminLayout from "./AdminLayout";
+import { cacheGet, cacheSet, getCachedAdminProducts, setCachedAdminProducts } from "../utils/dataCache";
 import "./AdminBestsellersPage.css";
 
 const AdminBestsellersPage = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(() => getCachedAdminProducts());
+  const [categories, setCategories] = useState(() => cacheGet("all_categories_catalog") || []);
   const [togglingId, setTogglingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -51,7 +51,6 @@ const AdminBestsellersPage = () => {
 
   const fetchData = async () => {
     try {
-      setLoading(true);
       const [prodRes, catRes] = await Promise.all([
         fetch(`${API_BASE_URL}/admin/products-stats?t=${Date.now()}`, {
           headers: { Authorization: `Bearer ${token}` }
@@ -62,13 +61,15 @@ const AdminBestsellersPage = () => {
       const prodsData = await prodRes.json();
       const catsData = await catRes.json();
 
-      setProducts(Array.isArray(prodsData) ? prodsData : []);
-      setCategories(Array.isArray(catsData) ? catsData : []);
+      const pList = Array.isArray(prodsData) ? prodsData : [];
+      const cList = Array.isArray(catsData) ? catsData : [];
+      setProducts(pList);
+      setCategories(cList);
+      setCachedAdminProducts(pList);
+      cacheSet("all_categories_catalog", cList);
     } catch (err) {
       console.error("Error loading bestsellers data:", err);
       showToast("Failed to load products. Please check connection.", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -129,14 +130,16 @@ const AdminBestsellersPage = () => {
         throw new Error(errorData.message || `Request failed with status ${res.status}`);
       }
 
-      // Update state locally
-      setProducts((prev) =>
-        prev.map((p) =>
+      // Update state locally & sync cache
+      setProducts((prev) => {
+        const updated = prev.map((p) =>
           p._id === productId
             ? { ...p, isBestseller: newStatus, ...(newStatus ? { isVisible: true } : {}) }
             : p
-        )
-      );
+        );
+        setCachedAdminProducts(updated);
+        return updated;
+      });
 
       // Trigger cross-tab sync so Home Page updates instantly
       localStorage.setItem("etosm_bestsellers_updated", String(Date.now()));
@@ -235,12 +238,7 @@ const AdminBestsellersPage = () => {
             </div>
           </div>
 
-          {loading ? (
-            <div className="bestsellers-loading">
-              <Loader2 size={32} className="spin-icon" />
-              <span>Loading bestsellers...</span>
-            </div>
-          ) : liveProducts.length === 0 ? (
+          {liveProducts.length === 0 ? (
             <div className="bestsellers-empty-state">
               <div className="empty-icon-box">
                 <Star size={36} color="#d97706" />
@@ -361,12 +359,7 @@ const AdminBestsellersPage = () => {
           </div>
 
           {/* Catalog Products Table */}
-          {loading ? (
-            <div className="bestsellers-loading">
-              <Loader2 size={32} className="spin-icon" />
-              <span>Loading catalog...</span>
-            </div>
-          ) : filteredCatalog.length === 0 ? (
+          {filteredCatalog.length === 0 ? (
             <div className="bestsellers-empty-state">
               <Package size={36} color="#94a3b8" />
               <h3>No matching products found</h3>

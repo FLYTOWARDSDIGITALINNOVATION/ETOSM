@@ -593,17 +593,10 @@ async function seedSubcategories() {
   }
 }
 
-// BUG-001: Ensure clean, consistent invoice numbering and sanitize composite prefix entries
+// BUG-001: Preserve user-configured prefixes (e.g. INV-26-27) while only repairing legacy composite bugs
 async function normalizeInvoiceNumbers() {
   try {
-    // 1. If settings.invoicePrefix was inadvertently set to a composite like "INV-26-27-0001", restore clean prefix "INV"
-    const settings = await Settings.findOne();
-    if (settings && settings.invoicePrefix && (settings.invoicePrefix.includes("26-27") || settings.invoicePrefix.length > 8)) {
-      await Settings.updateOne({}, { $set: { invoicePrefix: "INV" } });
-      console.log("Normalized settings invoicePrefix to standard 'INV'");
-    }
-
-    // 2. Standardize composite/malformed invoice numbers (e.g. INV-26-27-0001-2026-0009 -> INV-2026-0009)
+    // 1. Standardize legacy double-stamped composite invoice numbers (e.g. INV-26-27-0001-2026-0009 -> INV-26-27-0009)
     const corruptedInvoices = await Invoice.find({ invoiceNumber: { $regex: /^INV-26-27-0001-2026-(\d+)/i } });
     for (const inv of corruptedInvoices) {
       const match = inv.invoiceNumber.match(/^INV-26-27-0001-2026-(\d+)/i);
@@ -617,7 +610,7 @@ async function normalizeInvoiceNumbers() {
       }
     }
 
-    // 2b. Standardize composite invoice numbers in CreditNotes (e.g. INV-26-27-0001-2026-0007 -> INV-2026-0007)
+    // 2. Standardize double-stamped composite invoice numbers in CreditNotes
     const corruptedCreditNotes = await CreditNote.find({ invoiceNumber: { $regex: /^INV-26-27-0001-2026-(\d+)/i } });
     for (const cn of corruptedCreditNotes) {
       const match = cn.invoiceNumber.match(/^INV-26-27-0001-2026-(\d+)/i);
@@ -625,20 +618,6 @@ async function normalizeInvoiceNumbers() {
         const cleanNumber = `INV-2026-${match[1]}`;
         await CreditNote.updateOne({ _id: cn._id }, { $set: { invoiceNumber: cleanNumber } });
         console.log(`Normalized credit note linked invoice: ${cn.invoiceNumber} -> ${cleanNumber}`);
-      }
-    }
-
-    // 3. Standardize legacy random 6-digit order numbers (e.g. INV-439823 -> sequential INV-2026-XXXX)
-    const legacyOrders = await Order.find({ invoiceNumber: { $regex: /^INV-\d{6}$/i } }).sort({ createdAt: 1 });
-    for (const order of legacyOrders) {
-      const linkedInv = await Invoice.findOne({ sourceOrderNumber: order.invoiceNumber });
-      if (linkedInv && linkedInv.invoiceNumber) {
-        await Order.updateOne({ _id: order._id }, { $set: { invoiceNumber: linkedInv.invoiceNumber } });
-        console.log(`Linked order ${order._id} to existing invoice: ${linkedInv.invoiceNumber}`);
-      } else {
-        const nextInv = await getNextInvoiceNumber(true);
-        await Order.updateOne({ _id: order._id }, { $set: { invoiceNumber: nextInv.nextNumber } });
-        console.log(`Normalized legacy order ${order.invoiceNumber} -> ${nextInv.nextNumber}`);
       }
     }
   } catch (err) {
@@ -760,6 +739,24 @@ const supportSchema = new mongoose.Schema({
 });
 const Support = mongoose.model("Support", supportSchema);
 
+// OFFLINE / INTERNAL PRODUCTS MASTER (BUG-002 - Separate from public website storefront)
+const offlineProductSchema = new mongoose.Schema({
+  title: { type: String, required: true, trim: true },
+  sku: { type: String, required: true, trim: true, uppercase: true, unique: true },
+  hsn: { type: String, default: "8507", trim: true },
+  category: { type: String, default: "General", trim: true },
+  unit: { type: String, default: "Units", trim: true },
+  sellingPrice: { type: Number, required: true, min: 0 },
+  gstPercent: { type: Number, default: 18, min: 0 },
+  taxMode: { type: String, enum: ["inclusive", "exclusive"], default: "exclusive" },
+  image: { type: String, default: "" },
+  internalNotes: { type: String, default: "" },
+  isActive: { type: Boolean, default: true },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+});
+const OfflineProduct = mongoose.model("OfflineProduct", offlineProductSchema);
+
 // SETTINGS
 const settingsSchema = new mongoose.Schema({
   companyName: { type: String, default: "ETOSM TECHNOLOGY" },
@@ -839,6 +836,15 @@ const quotationSchema = new mongoose.Schema({
   sgstTotal: { type: Number, default: 0 },
   igstTotal: { type: Number, default: 0 },
   shippingCharges: { type: Number, default: 0 },
+  shippingTaxInclusive: { type: Boolean, default: false },
+  shippingGstPercent: { type: Number, default: 0 },
+  shippingTaxable: { type: Number, default: 0 },
+  shippingTax: { type: Number, default: 0 },
+  shippingCgst: { type: Number, default: 0 },
+  shippingSgst: { type: Number, default: 0 },
+  shippingIgst: { type: Number, default: 0 },
+  shippingSacCode: { type: String, default: "996812" },
+  sourceOrderTotal: { type: Number, default: 0 },
   roundOff: { type: Number, default: 0 },
   grandTotal: { type: Number, required: true },
   status: {
@@ -965,6 +971,15 @@ const invoiceSchema = new mongoose.Schema({
   sgstTotal: { type: Number, default: 0 },
   igstTotal: { type: Number, default: 0 },
   shippingCharges: { type: Number, default: 0 },
+  shippingTaxInclusive: { type: Boolean, default: false },
+  shippingGstPercent: { type: Number, default: 0 },
+  shippingTaxable: { type: Number, default: 0 },
+  shippingTax: { type: Number, default: 0 },
+  shippingCgst: { type: Number, default: 0 },
+  shippingSgst: { type: Number, default: 0 },
+  shippingIgst: { type: Number, default: 0 },
+  shippingSacCode: { type: String, default: "996812" },
+  sourceOrderTotal: { type: Number, default: 0 },
   roundOff: { type: Number, default: 0 },
   grandTotal: { type: Number, required: true },
   notes: { type: String, default: "1. Goods once sold will not be taken back or exchanged.\n2. Warranty terms as per standard manufacturer policy.\n3. Subject to local jurisdiction." },
@@ -1378,29 +1393,54 @@ app.get("/user/:email", async (req, res) => {
 
 // ============================================================================
 // DOCUMENT NUMBER SEQUENCE GENERATORS (Invoices, Credit Notes, Quotations)
-// Resolves BUG-001 (Invoice Sequence) & BUG-002 (Credit Note Sequence)
-// Eliminates duplicate collisions, supports configurable starting numbers & padding
+// Configurable full prefix (supports e.g. INV-26-27, INV-{YYYY}, INV-{FY}),
+// minimum zero-padding width (e.g. 9999 -> 10000), and collision safety.
 // ============================================================================
-async function getNextInvoiceNumber(increment = false) {
+function resolveDocumentPrefix(rawPrefix, fallbackPrefix, refDate = new Date()) {
+  const year = refDate.getFullYear();
+  const shortYear = String(year).slice(-2);
+  const fyStart = refDate.getMonth() >= 3 ? year : year - 1;
+  const fyToken = `${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
+
+  const cleaned = String(rawPrefix || fallbackPrefix)
+    .trim()
+    .toUpperCase()
+    .replace(/\{YYYY\}/g, String(year))
+    .replace(/\{YY\}/g, shortYear)
+    .replace(/\{FY\}/g, fyToken)
+    .replace(/[-/\s]+$/g, "");
+
+  return cleaned || fallbackPrefix;
+}
+
+async function generateNextDocumentNumber({
+  model,
+  numberField,
+  prefixKey,
+  sequenceKey,
+  paddingKey,
+  defaultPrefix,
+  increment = false
+}) {
   let settings = await Settings.findOne();
   if (!settings) {
     settings = await Settings.create({});
   }
 
-  const prefix = (settings.invoicePrefix || "INV").trim().toUpperCase();
-  const padding = Math.max(1, Math.min(10, Number(settings.invoicePadding) || 4));
-  const year = new Date().getFullYear();
-  const configuredSeq = Math.max(1, Number(settings.invoiceSequence) || 1);
+  const rawPrefix = settings[prefixKey] || defaultPrefix;
+  const prefix = resolveDocumentPrefix(rawPrefix, defaultPrefix);
+  const padding = Math.max(1, Math.min(10, Number(settings[paddingKey]) || 4));
+  const configuredSeq = Math.max(1, Number(settings[sequenceKey]) || 1);
 
-  // Scan existing invoices to find the maximum existing sequence number
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`^${escapedPrefix}-${year}-(\\d+)`, "i");
-  const existingInvoices = await Invoice.find({ invoiceNumber: regex }, { invoiceNumber: 1 }).lean();
+  const regex = new RegExp(`^${escapedPrefix}-(\\d+)$`, "i");
+  const existingDocs = await model.find({ [numberField]: regex }, { [numberField]: 1 }).lean();
 
   let maxFoundSeq = 0;
-  for (const inv of existingInvoices) {
-    if (inv && inv.invoiceNumber) {
-      const match = inv.invoiceNumber.match(regex);
+  for (const doc of existingDocs) {
+    const val = doc && doc[numberField];
+    if (val) {
+      const match = String(val).match(regex);
       if (match && match[1]) {
         const num = parseInt(match[1], 10);
         if (!isNaN(num) && num > maxFoundSeq) {
@@ -1411,18 +1451,17 @@ async function getNextInvoiceNumber(increment = false) {
   }
 
   let effectiveSeq = Math.max(configuredSeq, maxFoundSeq + 1);
+  let candidateNumber = `${prefix}-${String(effectiveSeq).padStart(padding, "0")}`;
 
-  // Failsafe collision check loop
-  let candidateNumber = `${prefix}-${year}-${String(effectiveSeq).padStart(padding, "0")}`;
-  while (await Invoice.exists({ invoiceNumber: candidateNumber })) {
+  while (await model.exists({ [numberField]: candidateNumber })) {
     effectiveSeq++;
-    candidateNumber = `${prefix}-${year}-${String(effectiveSeq).padStart(padding, "0")}`;
+    candidateNumber = `${prefix}-${String(effectiveSeq).padStart(padding, "0")}`;
   }
 
   if (increment) {
     await Settings.findOneAndUpdate(
       {},
-      { $set: { invoiceSequence: effectiveSeq + 1 } },
+      { $set: { [sequenceKey]: effectiveSeq + 1 } },
       { upsert: true }
     );
   }
@@ -1431,115 +1470,46 @@ async function getNextInvoiceNumber(increment = false) {
     nextNumber: candidateNumber,
     sequence: effectiveSeq,
     prefix,
+    rawPrefix,
     padding,
-    year
+    year: new Date().getFullYear()
   };
 }
 
-async function getNextCreditNoteNumber(increment = false) {
-  let settings = await Settings.findOne();
-  if (!settings) {
-    settings = await Settings.create({});
-  }
-
-  const prefix = (settings.creditNotePrefix || "CN").trim().toUpperCase();
-  const padding = Math.max(1, Math.min(10, Number(settings.creditNotePadding) || 4));
-  const year = new Date().getFullYear();
-  const configuredSeq = Math.max(1, Number(settings.creditNoteSequence) || 1);
-
-  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`^${escapedPrefix}-${year}-(\\d+)`, "i");
-  const existingCNs = await CreditNote.find({ creditNoteNumber: regex }, { creditNoteNumber: 1 }).lean();
-
-  let maxFoundSeq = 0;
-  for (const cn of existingCNs) {
-    if (cn && cn.creditNoteNumber) {
-      const match = cn.creditNoteNumber.match(regex);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (!isNaN(num) && num > maxFoundSeq) {
-          maxFoundSeq = num;
-        }
-      }
-    }
-  }
-
-  let effectiveSeq = Math.max(configuredSeq, maxFoundSeq + 1);
-
-  let candidateNumber = `${prefix}-${year}-${String(effectiveSeq).padStart(padding, "0")}`;
-  while (await CreditNote.exists({ creditNoteNumber: candidateNumber })) {
-    effectiveSeq++;
-    candidateNumber = `${prefix}-${year}-${String(effectiveSeq).padStart(padding, "0")}`;
-  }
-
-  if (increment) {
-    await Settings.findOneAndUpdate(
-      {},
-      { $set: { creditNoteSequence: effectiveSeq + 1 } },
-      { upsert: true }
-    );
-  }
-
-  return {
-    nextNumber: candidateNumber,
-    sequence: effectiveSeq,
-    prefix,
-    padding,
-    year
-  };
+function getNextInvoiceNumber(increment = false) {
+  return generateNextDocumentNumber({
+    model: Invoice,
+    numberField: "invoiceNumber",
+    prefixKey: "invoicePrefix",
+    sequenceKey: "invoiceSequence",
+    paddingKey: "invoicePadding",
+    defaultPrefix: "INV",
+    increment
+  });
 }
 
-async function getNextQuotationNumber(increment = false) {
-  let settings = await Settings.findOne();
-  if (!settings) {
-    settings = await Settings.create({});
-  }
+function getNextCreditNoteNumber(increment = false) {
+  return generateNextDocumentNumber({
+    model: CreditNote,
+    numberField: "creditNoteNumber",
+    prefixKey: "creditNotePrefix",
+    sequenceKey: "creditNoteSequence",
+    paddingKey: "creditNotePadding",
+    defaultPrefix: "CN",
+    increment
+  });
+}
 
-  const prefix = (settings.quotationPrefix || "QT").trim().toUpperCase();
-  const padding = Math.max(1, Math.min(10, Number(settings.quotationPadding) || 4));
-  const year = new Date().getFullYear();
-  const configuredSeq = Math.max(1, Number(settings.quotationSequence) || 1);
-
-  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`^${escapedPrefix}-${year}-(\\d+)`, "i");
-  const existingQts = await Quotation.find({ quotationNumber: regex }, { quotationNumber: 1 }).lean();
-
-  let maxFoundSeq = 0;
-  for (const qt of existingQts) {
-    if (qt && qt.quotationNumber) {
-      const match = qt.quotationNumber.match(regex);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (!isNaN(num) && num > maxFoundSeq) {
-          maxFoundSeq = num;
-        }
-      }
-    }
-  }
-
-  let effectiveSeq = Math.max(configuredSeq, maxFoundSeq + 1);
-
-  let candidateNumber = `${prefix}-${year}-${String(effectiveSeq).padStart(padding, "0")}`;
-  while (await Quotation.exists({ quotationNumber: candidateNumber })) {
-    effectiveSeq++;
-    candidateNumber = `${prefix}-${year}-${String(effectiveSeq).padStart(padding, "0")}`;
-  }
-
-  if (increment) {
-    await Settings.findOneAndUpdate(
-      {},
-      { $set: { quotationSequence: effectiveSeq + 1 } },
-      { upsert: true }
-    );
-  }
-
-  return {
-    nextNumber: candidateNumber,
-    sequence: effectiveSeq,
-    prefix,
-    padding,
-    year
-  };
+function getNextQuotationNumber(increment = false) {
+  return generateNextDocumentNumber({
+    model: Quotation,
+    numberField: "quotationNumber",
+    prefixKey: "quotationPrefix",
+    sequenceKey: "quotationSequence",
+    paddingKey: "quotationPadding",
+    defaultPrefix: "QT",
+    increment
+  });
 }
 
 // SETTINGS
@@ -1787,6 +1757,125 @@ app.get("/admin/products", verifyAdmin, async (req, res) => {
     res.json(products);
   } catch (err) {
     res.status(500).json({ message: "Failed to fetch admin products catalog" });
+  }
+});
+
+// OFFLINE PRODUCTS MASTER CRUD (BUG-002 - Internal/B2B/Marketplace SKUs for Billing only)
+app.get("/admin/offline-products", verifyAdmin, async (req, res) => {
+  try {
+    const { activeOnly, search } = req.query;
+    const filter = {};
+    if (activeOnly === "true") {
+      filter.isActive = { $ne: false };
+    }
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), "i");
+      filter.$or = [{ title: regex }, { sku: regex }, { hsn: regex }, { category: regex }];
+    }
+    const items = await OfflineProduct.find(filter).sort({ createdAt: -1 }).lean();
+    res.json(items);
+  } catch (err) {
+    res.status(500).json({ message: "Failed to fetch offline products", error: err.message });
+  }
+});
+
+app.post("/admin/offline-products", verifyAdmin, async (req, res) => {
+  try {
+    const title = String(req.body.title || "").trim();
+    const sku = String(req.body.sku || "").trim().toUpperCase();
+    const sellingPrice = Number(req.body.sellingPrice);
+    if (!title || !sku) {
+      return res.status(400).json({ message: "Title and SKU are required." });
+    }
+    if (req.body.sellingPrice === undefined || isNaN(sellingPrice) || sellingPrice < 0) {
+      return res.status(400).json({ message: "Valid non-negative selling price is required." });
+    }
+    const existingSku = await OfflineProduct.findOne({ sku }).lean();
+    if (existingSku) {
+      return res.status(400).json({ message: `Offline SKU "${sku}" already exists.` });
+    }
+
+    const created = await OfflineProduct.create({
+      title,
+      sku,
+      hsn: String(req.body.hsn || "8507").trim(),
+      category: String(req.body.category || "General").trim(),
+      unit: String(req.body.unit || "Units").trim(),
+      sellingPrice,
+      gstPercent: Number(req.body.gstPercent ?? 18) || 0,
+      taxMode: req.body.taxMode === "inclusive" ? "inclusive" : "exclusive",
+      image: String(req.body.image || "").trim(),
+      internalNotes: String(req.body.internalNotes || "").trim(),
+      isActive: req.body.isActive !== false
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(400).json({ message: "Offline SKU already exists." });
+    }
+    res.status(500).json({ message: "Failed to create offline product", error: err.message });
+  }
+});
+
+app.put("/admin/offline-products/:id", verifyAdmin, async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ message: "Invalid offline product ID" });
+  }
+  try {
+    const title = String(req.body.title || "").trim();
+    const sku = String(req.body.sku || "").trim().toUpperCase();
+    const sellingPrice = Number(req.body.sellingPrice);
+    if (!title || !sku) {
+      return res.status(400).json({ message: "Title and SKU are required." });
+    }
+    if (req.body.sellingPrice === undefined || isNaN(sellingPrice) || sellingPrice < 0) {
+      return res.status(400).json({ message: "Valid non-negative selling price is required." });
+    }
+    const duplicate = await OfflineProduct.findOne({ sku, _id: { $ne: req.params.id } }).lean();
+    if (duplicate) {
+      return res.status(400).json({ message: `Offline SKU "${sku}" already exists.` });
+    }
+
+    const updated = await OfflineProduct.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          title,
+          sku,
+          hsn: String(req.body.hsn || "8507").trim(),
+          category: String(req.body.category || "General").trim(),
+          unit: String(req.body.unit || "Units").trim(),
+          sellingPrice,
+          gstPercent: Number(req.body.gstPercent ?? 18) || 0,
+          taxMode: req.body.taxMode === "inclusive" ? "inclusive" : "exclusive",
+          image: String(req.body.image || "").trim(),
+          internalNotes: String(req.body.internalNotes || "").trim(),
+          isActive: req.body.isActive !== false,
+          updatedAt: new Date()
+        }
+      },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ message: "Offline product not found" });
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: "Failed to update offline product", error: err.message });
+  }
+});
+
+app.patch("/admin/offline-products/:id/toggle-active", verifyAdmin, async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ message: "Invalid offline product ID" });
+  }
+  try {
+    const existing = await OfflineProduct.findById(req.params.id);
+    if (!existing) return res.status(404).json({ message: "Offline product not found" });
+    existing.isActive = req.body.isActive !== undefined ? Boolean(req.body.isActive) : !(existing.isActive !== false);
+    existing.updatedAt = new Date();
+    await existing.save();
+    res.json(existing);
+  } catch (err) {
+    res.status(500).json({ message: "Failed to toggle offline product status" });
   }
 });
 
@@ -2839,9 +2928,28 @@ app.get("/admin/invoices/paid", verifyAdmin, async (req, res) => {
         const invNum = o.invoiceNumber || `INV-${o._id.toString().slice(-6).toUpperCase()}`;
         const unitPrice = Number(o.price) || 0;
         const qty = Number(o.quantity) || 1;
-        const total = Number(o.totalAmount) || unitPrice * qty;
-        const tax = Number(o.tax) || Number(((total * 18) / 118).toFixed(2));
-        const taxable = Number((total - tax).toFixed(2));
+        const shippingRaw = Number(o.shippingCost ?? o.shippingCharges ?? 0) || 0;
+        const total = Number(o.totalAmount) || (unitPrice * qty + shippingRaw);
+        const productGross = Math.max(0, total - shippingRaw);
+        const derivedItemGstPct = (o.gstPercent !== undefined && o.gstPercent !== null)
+          ? Number(o.gstPercent)
+          : (Number(o.price) > 0 && Number(o.tax) > 0
+              ? Math.round((Number(o.tax) / Number(o.price)) * 100)
+              : 18);
+        const itemTax = (o.tax !== undefined && o.tax !== null)
+          ? Number(o.tax)
+          : Number(((productGross * derivedItemGstPct) / (100 + derivedItemGstPct)).toFixed(2));
+        const itemTaxable = Number((productGross - itemTax).toFixed(2));
+
+        const shippingGstPct = (o.shippingGstPercent !== undefined && o.shippingGstPercent !== null)
+          ? Number(o.shippingGstPercent)
+          : derivedItemGstPct;
+        const shippingTaxable = shippingRaw > 0
+          ? (shippingGstPct > 0 ? Number((shippingRaw / (1 + shippingGstPct / 100)).toFixed(2)) : shippingRaw)
+          : 0;
+        const shippingTax = Number((shippingRaw - shippingTaxable).toFixed(2));
+        const taxable = Number((itemTaxable + shippingTaxable).toFixed(2));
+        const tax = Number((itemTax + shippingTax).toFixed(2));
 
         let custName = o.userName || "Customer";
         let custPhone = o.phone || "";
@@ -2921,18 +3029,19 @@ app.get("/admin/invoices/paid", verifyAdmin, async (req, res) => {
               name: o.productName || "Product Item",
               description: o.variation ? `Variation: ${o.variation}` : "",
               quantity: qty,
-              unitPrice: Number((taxable / qty).toFixed(2)),
+              unitPrice: Number((itemTaxable / qty).toFixed(2)),
+              baseUnitPrice: Number((itemTaxable / qty).toFixed(2)),
               discountPercent: 0,
               discountAmount: 0,
-              taxableAmount: taxable,
-              gstPercent: 18,
-              cgstAmount: isInterState ? 0 : Number((tax / 2).toFixed(2)),
-              sgstAmount: isInterState ? 0 : Number((tax / 2).toFixed(2)),
-              igstAmount: isInterState ? tax : 0,
-              totalAmount: total
+              taxableAmount: itemTaxable,
+              gstPercent: derivedItemGstPct,
+              cgstAmount: isInterState ? 0 : Number((itemTax / 2).toFixed(2)),
+              sgstAmount: isInterState ? 0 : Number((itemTax / 2).toFixed(2)),
+              igstAmount: isInterState ? itemTax : 0,
+              totalAmount: Number((itemTaxable + itemTax).toFixed(2))
             }
           ],
-          grossSubtotal: taxable,
+          grossSubtotal: itemTaxable,
           totalDiscount: 0,
           taxableSubtotal: taxable,
           totalTax: tax,
@@ -2940,7 +3049,16 @@ app.get("/admin/invoices/paid", verifyAdmin, async (req, res) => {
           cgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
           sgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
           igstTotal: isInterState ? tax : 0,
-          shippingCharges: Number(o.shippingCost) || 0,
+          shippingCharges: shippingRaw,
+          shippingTaxInclusive: shippingRaw > 0,
+          shippingGstPercent: shippingRaw > 0 ? shippingGstPct : 0,
+          shippingTaxable: shippingTaxable,
+          shippingTax: shippingTax,
+          shippingCgst: isInterState ? 0 : Number((shippingTax / 2).toFixed(2)),
+          shippingSgst: isInterState ? 0 : Number((shippingTax / 2).toFixed(2)),
+          shippingIgst: isInterState ? shippingTax : 0,
+          shippingSacCode: "996812",
+          sourceOrderTotal: total,
           roundOff: 0,
           grandTotal: Math.round(total),
           notes: "Auto-synced from verified customer order transaction.",
@@ -3250,31 +3368,134 @@ app.get("/admin/invoices/:id", verifyAdmin, async (req, res, next) => {
   }
 });
 
-// UPDATE INVOICE / STATUS (ADMIN)
+// UPDATE INVOICE / STATUS (ADMIN - BUG-004 Full Paid/Issued Invoice Edit with Audit History & CN Protection)
 app.put("/admin/invoices/:id", verifyAdmin, async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
     return res.status(400).json({ message: "Invalid invoice ID" });
   }
   try {
+    const existingInvoice = await Invoice.findById(req.params.id);
+    if (!existingInvoice) {
+      return res.status(404).json({ message: "Invoice not found" });
+    }
+
+    if (existingInvoice.documentStatus === "Cancelled" || existingInvoice.paymentStatus === "Cancelled") {
+      return res.status(400).json({ message: "Cancelled invoices cannot be edited. Please issue a new document." });
+    }
+
     const updatePayload = { ...req.body };
-    if (updatePayload.paymentStatus === "Cancelled" && !updatePayload.documentStatus) {
+    delete updatePayload._id;
+    delete updatePayload.createdAt;
+    delete updatePayload.invoiceNumber; // Never alter existing statutory invoice numbers
+
+    const reason = String(updatePayload.revisionReason || "").trim();
+    delete updatePayload.revisionReason;
+    const requireReason = Boolean(updatePayload.requireRevisionReason);
+    delete updatePayload.requireRevisionReason;
+
+    if (requireReason && existingInvoice.documentStatus !== "Draft" && !reason) {
+      return res.status(400).json({ message: "A documented revision reason is required when editing an issued/paid invoice." });
+    }
+
+    const effectivePos = updatePayload.placeOfSupply || existingInvoice.placeOfSupply;
+    if (effectivePos) {
+      updatePayload.isInterState = isInterStateSupply(effectivePos);
+    }
+
+    const linkedCNs = await CreditNote.find({
+      invoiceId: existingInvoice._id,
+      status: { $nin: ["Void", "Cancelled"] }
+    }).lean();
+    const totalCredited = linkedCNs.reduce((sum, cn) => sum + (Number(cn.totalCreditAmount) || 0), 0);
+
+    const newGrandTotal =
+      updatePayload.grandTotal !== undefined
+        ? Number(updatePayload.grandTotal || 0)
+        : Number(existingInvoice.grandTotal || 0);
+
+    if (totalCredited > 0 && newGrandTotal + 0.5 < totalCredited) {
+      return res.status(400).json({
+        message: `Cannot reduce invoice total (₹${newGrandTotal.toFixed(2)}) below issued Credit Notes total (₹${totalCredited.toFixed(2)}).`
+      });
+    }
+
+    if (updatePayload.paymentStatus === "Cancelled") {
       updatePayload.documentStatus = "Cancelled";
       updatePayload.status = "Cancelled";
-      updatePayload.cancelledAt = new Date();
+      updatePayload.cancelledAt = existingInvoice.cancelledAt || new Date();
       if (!updatePayload.cancellationReason) {
         updatePayload.cancellationReason = updatePayload.notes || "Cancelled by Admin";
       }
+    } else {
+      const targetPayStatus = updatePayload.paymentStatus || existingInvoice.paymentStatus || "Paid";
+      let paidAmt =
+        targetPayStatus === "Paid"
+          ? newGrandTotal
+          : Number(updatePayload.amountPaid !== undefined ? updatePayload.amountPaid : existingInvoice.amountPaid || 0);
+
+      if (totalCredited > 0) {
+        paidAmt = Math.min(paidAmt, Math.max(0, newGrandTotal - totalCredited));
+      }
+
+      const balanceAmt = Math.max(0, Number((newGrandTotal - paidAmt - totalCredited).toFixed(2)));
+      updatePayload.amountPaid = Number(paidAmt.toFixed(2));
+      updatePayload.balanceAmount = balanceAmt;
+
+      if (totalCredited >= newGrandTotal - 0.5 && newGrandTotal > 0) {
+        updatePayload.documentStatus = "Credited";
+        updatePayload.status = "Credited";
+      } else if (totalCredited > 0) {
+        updatePayload.documentStatus = "Partially Credited";
+        updatePayload.status = "Partially Credited";
+      } else if (updatePayload.documentStatus !== "Draft") {
+        const docStat = balanceAmt <= 0.5 ? "Settled" : "Issued";
+        updatePayload.documentStatus = docStat;
+        updatePayload.status = docStat;
+      }
     }
+
+    const updateOps = { $set: updatePayload };
+    if (existingInvoice.documentStatus !== "Draft") {
+      const previousSnapshot = {
+        customerName: existingInvoice.customerName,
+        customerEmail: existingInvoice.customerEmail,
+        customerPhone: existingInvoice.customerPhone,
+        customerCompany: existingInvoice.customerCompany,
+        customerAddress: existingInvoice.customerAddress,
+        customerGstin: existingInvoice.customerGstin,
+        placeOfSupply: existingInvoice.placeOfSupply,
+        paymentMode: existingInvoice.paymentMode,
+        paymentStatus: existingInvoice.paymentStatus,
+        taxableSubtotal: existingInvoice.taxableSubtotal,
+        totalTax: existingInvoice.totalTax,
+        shippingCharges: existingInvoice.shippingCharges,
+        grandTotal: existingInvoice.grandTotal,
+        itemsCount: Array.isArray(existingInvoice.items) ? existingInvoice.items.length : 0,
+        items: existingInvoice.items
+      };
+      updateOps.$push = {
+        revisionHistory: {
+          revisedAt: new Date(),
+          revisedBy: req.adminEmail || "Admin",
+          reason: reason || "Full invoice record updated by Admin",
+          previousSnapshot
+        }
+      };
+      updateOps.$inc = { revisionCount: 1 };
+    }
+
     const updated = await Invoice.findByIdAndUpdate(
       req.params.id,
-      { $set: updatePayload },
+      updateOps,
       { new: true }
     );
-    if (!updated) return res.status(404).json({ message: "Invoice not found" });
-    res.json(updated);
+    res.json({
+      message: `Invoice ${updated.invoiceNumber} updated safely with audit history.`,
+      invoice: updated
+    });
   } catch (err) {
     console.error("Failed to update invoice:", err);
-    res.status(500).json({ message: "Failed to update invoice" });
+    res.status(500).json({ message: "Failed to update invoice", error: err.message });
   }
 });
 
@@ -3411,10 +3632,14 @@ app.get("/admin/invoices/:id/credit-eligibility", verifyAdmin, async (req, res) 
     if (!invoice) return res.status(404).json({ message: "Invoice not found" });
 
     // Find all active credit notes for this invoice
-    const existingCNs = await CreditNote.find({
+    const cnQuery = {
       $or: [{ invoiceId: String(invoice._id) }, { invoiceNumber: invoice.invoiceNumber }],
       status: { $ne: "Cancelled" }
-    }).lean();
+    };
+    if (req.query.excludeCreditNoteId && mongoose.Types.ObjectId.isValid(req.query.excludeCreditNoteId)) {
+      cnQuery._id = { $ne: req.query.excludeCreditNoteId };
+    }
+    const existingCNs = await CreditNote.find(cnQuery).lean();
 
     const creditedQtyByItem = {};
     let totalPreviouslyCreditedVal = 0;
@@ -3432,23 +3657,50 @@ app.get("/admin/invoices/:id/credit-eligibility", verifyAdmin, async (req, res) 
       const origQty = Number(item.quantity) || 0;
       const alreadyCredited = creditedQtyByItem[key] || 0;
       const remainingEligible = Math.max(0, origQty - alreadyCredited);
+      const gstPercent = item.gstPercent !== undefined && item.gstPercent !== null ? Number(item.gstPercent) : 18;
+      const enteredPrice = Number(item.enteredPrice ?? item.unitPrice) || 0;
+      const itemTotal = Number(item.totalAmount) || 0;
+      const itemTaxable = Number(item.taxableAmount) || 0;
+      const isTaxInclusive = Boolean(
+        item.isTaxInclusive ||
+        invoice.taxPreference === "inclusive" ||
+        (origQty > 0 && itemTotal > 0 && gstPercent > 0 && Math.abs(itemTotal - enteredPrice * origQty) < 1 && itemTaxable > 0 && itemTaxable < itemTotal - 0.5)
+      );
+
+      let taxableUnitPrice = 0;
+      if (item.baseUnitPrice !== undefined && Number(item.baseUnitPrice) > 0) {
+        taxableUnitPrice = Number(item.baseUnitPrice);
+      } else if (origQty > 0 && itemTaxable > 0) {
+        taxableUnitPrice = Number((itemTaxable / origQty).toFixed(2));
+      } else if (isTaxInclusive && gstPercent > 0) {
+        taxableUnitPrice = Number((enteredPrice / (1 + gstPercent / 100)).toFixed(2));
+      } else {
+        taxableUnitPrice = Number(item.unitPrice) || 0;
+      }
 
       return {
         productId: item.productId || "",
         name: item.name || "",
         sku: item.sku || "",
         description: item.description || "",
-        unitPrice: Number(item.unitPrice) || 0,
-        gstPercent: Number(item.gstPercent) || 18,
-        taxableAmount: Number(item.taxableAmount) || 0,
-        totalAmount: Number(item.totalAmount) || 0,
+        unitPrice: taxableUnitPrice,
+        baseUnitPrice: taxableUnitPrice,
+        enteredPrice,
+        isTaxInclusive,
+        gstPercent,
+        taxableAmount: itemTaxable,
+        totalAmount: itemTotal,
         invoicedQuantity: origQty,
+        originalQuantity: origQty,
         previouslyCreditedQuantity: alreadyCredited,
+        alreadyCreditedQuantity: alreadyCredited,
         remainingEligibleQuantity: remainingEligible
       };
     });
 
-    const maxEligibleCredit = Math.max(0, Number(invoice.grandTotal) - totalPreviouslyCreditedVal);
+    const totalInvoicedAmount = Number(invoice.grandTotal) || 0;
+    const maxEligibleCredit = Math.max(0, Number((totalInvoicedAmount - totalPreviouslyCreditedVal).toFixed(2)));
+    const isFullyCredited = maxEligibleCredit <= 0.01;
 
     res.json({
       invoice: {
@@ -3460,12 +3712,19 @@ app.get("/admin/invoices/:id/credit-eligibility", verifyAdmin, async (req, res) 
         documentStatus: invoice.documentStatus,
         paymentStatus: invoice.paymentStatus,
         placeOfSupply: invoice.placeOfSupply,
-        isInterState: invoice.isInterState
+        isInterState: invoice.isInterState,
+        taxPreference: invoice.taxPreference || "exclusive"
       },
       items,
-      totalPreviouslyCredited: totalPreviouslyCreditedVal,
+      eligibleItems: items,
+      totalInvoicedAmount,
+      totalPreviouslyCredited: Number(totalPreviouslyCreditedVal.toFixed(2)),
       maxEligibleCredit,
-      existingCreditNotesCount: existingCNs.length
+      remainingEligibleAmount: maxEligibleCredit,
+      existingCreditNotesCount: existingCNs.length,
+      priorCreditNotesCount: existingCNs.length,
+      isFullyCredited,
+      taxPreference: invoice.taxPreference || "exclusive"
     });
   } catch (err) {
     console.error("Credit eligibility error:", err);
@@ -4070,6 +4329,150 @@ app.get("/admin/credit-notes/next-number", verifyAdmin, async (req, res) => {
   }
 });
 
+function computeCreditNoteFinancials(body) {
+  const {
+    placeOfSupply,
+    isInterState,
+    items,
+    subtotal,
+    cgstTotal,
+    sgstTotal,
+    igstTotal,
+    totalTax,
+    totalCreditAmount
+  } = body;
+
+  const pos = (placeOfSupply || "33 - Tamil Nadu").trim();
+  const isInterStateDerived = isInterState !== undefined
+    ? Boolean(isInterState)
+    : (!pos.includes("33") && !pos.toLowerCase().includes("tamil nadu"));
+
+  const formattedItems = (items || []).map((itm) => {
+    const qty = Number(itm.quantity) || 1;
+    const unit = Number(itm.unitPrice) || 0;
+    const taxable = itm.taxableAmount !== undefined ? Number(itm.taxableAmount) : Math.round(qty * unit * 100) / 100;
+    const gstRate = Number(itm.gstPercent) >= 0 ? Number(itm.gstPercent) : 18;
+    const taxAmt = itm.taxAmount !== undefined ? Number(itm.taxAmount) : Math.round(((taxable * gstRate) / 100) * 100) / 100;
+    const totalAmt = itm.totalAmount !== undefined ? Number(itm.totalAmount) : Math.round((taxable + taxAmt) * 100) / 100;
+
+    const cgst = isInterStateDerived ? 0 : (itm.cgstAmount !== undefined ? Number(itm.cgstAmount) : Math.round((taxAmt / 2) * 100) / 100);
+    const sgst = isInterStateDerived ? 0 : (itm.sgstAmount !== undefined ? Number(itm.sgstAmount) : Math.round((taxAmt - cgst) * 100) / 100);
+    const igst = isInterStateDerived ? (itm.igstAmount !== undefined ? Number(itm.igstAmount) : taxAmt) : 0;
+
+    return {
+      productId: itm.productId || "",
+      name: itm.name || "",
+      description: itm.description || "",
+      sku: itm.sku || "",
+      quantity: qty,
+      unitPrice: unit,
+      taxableAmount: taxable,
+      gstPercent: gstRate,
+      cgstAmount: cgst,
+      sgstAmount: sgst,
+      igstAmount: igst,
+      taxAmount: taxAmt,
+      totalAmount: totalAmt
+    };
+  });
+
+  const calcSubtotal = subtotal !== undefined
+    ? Number(subtotal) || 0
+    : Math.round(formattedItems.reduce((sum, i) => sum + (Number(i.taxableAmount) || 0), 0) * 100) / 100;
+  const calcTax = totalTax !== undefined
+    ? Number(totalTax) || 0
+    : Math.round(formattedItems.reduce((sum, i) => sum + (Number(i.taxAmount) || 0), 0) * 100) / 100;
+
+  let finalCgst = 0;
+  let finalSgst = 0;
+  let finalIgst = 0;
+
+  if (isInterStateDerived) {
+    finalIgst = Number(igstTotal) || calcTax;
+  } else {
+    finalCgst = cgstTotal !== undefined ? Number(cgstTotal) : Math.round((calcTax / 2) * 100) / 100;
+    finalSgst = sgstTotal !== undefined ? Number(sgstTotal) : Math.round((calcTax - finalCgst) * 100) / 100;
+  }
+
+  const creditAmount = totalCreditAmount !== undefined
+    ? Number(totalCreditAmount) || 0
+    : Math.round((calcSubtotal + calcTax) * 100) / 100;
+
+  return {
+    pos,
+    isInterStateDerived,
+    formattedItems,
+    calcSubtotal,
+    calcTax,
+    finalCgst,
+    finalSgst,
+    finalIgst,
+    creditAmount
+  };
+}
+
+async function checkCreditNoteEligibility(targetInvoice, items, creditAmount, excludeCreditNoteId = null) {
+  const cnQuery = {
+    $or: [{ invoiceId: String(targetInvoice._id) }, { invoiceNumber: targetInvoice.invoiceNumber }],
+    status: { $ne: "Cancelled" }
+  };
+  if (excludeCreditNoteId && mongoose.Types.ObjectId.isValid(excludeCreditNoteId)) {
+    cnQuery._id = { $ne: excludeCreditNoteId };
+  }
+
+  const existingCNs = await CreditNote.find(cnQuery).lean();
+  let totalPreviouslyCreditedVal = 0;
+  const previouslyCreditedQtyBySku = {};
+
+  existingCNs.forEach((prev) => {
+    totalPreviouslyCreditedVal += Number(prev.totalCreditAmount) || 0;
+    (prev.items || []).forEach((ci) => {
+      const key = (ci.sku || ci.name || "").trim().toLowerCase();
+      previouslyCreditedQtyBySku[key] = (previouslyCreditedQtyBySku[key] || 0) + (Number(ci.quantity) || 0);
+    });
+  });
+
+  const maxEligibleCredit = Math.max(0, Number(targetInvoice.grandTotal) - totalPreviouslyCreditedVal);
+  if (maxEligibleCredit <= 0.01) {
+    return {
+      ok: false,
+      totalPreviouslyCreditedVal,
+      message: `Over-credit Prevention: Invoice #${targetInvoice.invoiceNumber} is already fully credited (₹${totalPreviouslyCreditedVal.toFixed(2)}). Remaining eligible balance is ₹0.00.`
+    };
+  }
+
+  for (const itm of (items || [])) {
+    const key = (itm.sku || itm.name || "").trim().toLowerCase();
+    const origItem = (targetInvoice.items || []).find(
+      (oi) => (oi.sku && oi.sku.trim().toLowerCase() === key) || (oi.name && oi.name.trim().toLowerCase() === key)
+    );
+    if (origItem) {
+      const origQty = Number(origItem.quantity) || 0;
+      const alreadyCredited = previouslyCreditedQtyBySku[key] || 0;
+      const remainingEligible = Math.max(0, origQty - alreadyCredited);
+      const reqQty = Number(itm.quantity) || 0;
+
+      if (reqQty > remainingEligible) {
+        return {
+          ok: false,
+          totalPreviouslyCreditedVal,
+          message: `Over-credit Prevention: Item "${itm.name}" has only ${remainingEligible} eligible unit(s) remaining (Invoiced: ${origQty}, Already Credited: ${alreadyCredited}). Cannot credit ${reqQty} units.`
+        };
+      }
+    }
+  }
+
+  if (creditAmount > maxEligibleCredit + 1.0) {
+    return {
+      ok: false,
+      totalPreviouslyCreditedVal,
+      message: `Over-credit Prevention: Total credit amount (₹${creditAmount.toFixed(2)}) exceeds remaining eligible invoice balance (₹${maxEligibleCredit.toFixed(2)}).`
+    };
+  }
+
+  return { ok: true, totalPreviouslyCreditedVal, maxEligibleCredit };
+}
+
 // CREATE CREDIT NOTE (ADMIN)
 app.post("/admin/credit-notes", verifyAdmin, async (req, res) => {
   try {
@@ -4118,25 +4521,17 @@ app.post("/admin/credit-notes", verifyAdmin, async (req, res) => {
       }
     }
 
-    const pos = (placeOfSupply || "33 - Tamil Nadu").trim();
-    const isInterStateDerived = isInterState !== undefined
-      ? Boolean(isInterState)
-      : (!pos.includes("33") && !pos.toLowerCase().includes("tamil nadu"));
-
-    const calcSubtotal = Number(subtotal) || 0;
-    const calcTax = Number(totalTax) || 0;
-    let finalCgst = 0;
-    let finalSgst = 0;
-    let finalIgst = 0;
-
-    if (isInterStateDerived) {
-      finalIgst = Number(igstTotal) || calcTax;
-    } else {
-      finalCgst = cgstTotal !== undefined ? Number(cgstTotal) : Math.round((calcTax / 2) * 100) / 100;
-      finalSgst = sgstTotal !== undefined ? Number(sgstTotal) : Math.round((calcTax - finalCgst) * 100) / 100;
-    }
-
-    const creditAmount = Number(totalCreditAmount) || (calcSubtotal + calcTax);
+    const {
+      pos,
+      isInterStateDerived,
+      formattedItems,
+      calcSubtotal,
+      calcTax,
+      finalCgst,
+      finalSgst,
+      finalIgst,
+      creditAmount
+    } = computeCreditNoteFinancials(req.body);
 
     // BUG-023: Over-credit prevention and line-item partial credit tracking
     let targetInvoice = null;
@@ -4146,77 +4541,12 @@ app.post("/admin/credit-notes", verifyAdmin, async (req, res) => {
     }
 
     if (targetInvoice) {
-      const existingCNs = await CreditNote.find({
-        $or: [{ invoiceId: String(targetInvoice._id) }, { invoiceNumber: targetInvoice.invoiceNumber }],
-        status: { $ne: "Cancelled" }
-      }).lean();
-
-      const previouslyCreditedQtyBySku = {};
-      existingCNs.forEach(prev => {
-        totalPreviouslyCreditedVal += Number(prev.totalCreditAmount) || 0;
-        (prev.items || []).forEach(ci => {
-          const key = (ci.sku || ci.name || "").trim().toLowerCase();
-          previouslyCreditedQtyBySku[key] = (previouslyCreditedQtyBySku[key] || 0) + (Number(ci.quantity) || 0);
-        });
-      });
-
-      // Item-level check
-      for (const itm of (items || [])) {
-        const key = (itm.sku || itm.name || "").trim().toLowerCase();
-        const origItem = (targetInvoice.items || []).find(
-          oi => (oi.sku && oi.sku.trim().toLowerCase() === key) || (oi.name && oi.name.trim().toLowerCase() === key)
-        );
-        if (origItem) {
-          const origQty = Number(origItem.quantity) || 0;
-          const alreadyCredited = previouslyCreditedQtyBySku[key] || 0;
-          const remainingEligible = Math.max(0, origQty - alreadyCredited);
-          const reqQty = Number(itm.quantity) || 0;
-
-          if (reqQty > remainingEligible) {
-            return res.status(400).json({
-              message: `Over-credit Prevention: Item "${itm.name}" has only ${remainingEligible} eligible units remaining (Invoiced: ${origQty}, Already Credited: ${alreadyCredited}). Cannot credit ${reqQty} units.`
-            });
-          }
-        }
+      const eligibilityCheck = await checkCreditNoteEligibility(targetInvoice, items, creditAmount);
+      if (!eligibilityCheck.ok) {
+        return res.status(400).json({ message: eligibilityCheck.message });
       }
-
-      // Value-level check
-      const maxEligibleCredit = Math.max(0, Number(targetInvoice.grandTotal) - totalPreviouslyCreditedVal);
-      if (creditAmount > maxEligibleCredit + 1.0) {
-        return res.status(400).json({
-          message: `Over-credit Prevention: Total credit amount (₹${creditAmount.toFixed(2)}) exceeds remaining eligible invoice balance (₹${maxEligibleCredit.toFixed(2)}).`
-        });
-      }
+      totalPreviouslyCreditedVal = eligibilityCheck.totalPreviouslyCreditedVal;
     }
-
-    const formattedItems = (items || []).map((itm) => {
-      const qty = Number(itm.quantity) || 1;
-      const unit = Number(itm.unitPrice) || 0;
-      const taxable = itm.taxableAmount !== undefined ? Number(itm.taxableAmount) : Math.round(qty * unit * 100) / 100;
-      const gstRate = Number(itm.gstPercent) >= 0 ? Number(itm.gstPercent) : 18;
-      const taxAmt = itm.taxAmount !== undefined ? Number(itm.taxAmount) : Math.round(((taxable * gstRate) / 100) * 100) / 100;
-      const totalAmt = itm.totalAmount !== undefined ? Number(itm.totalAmount) : Math.round((taxable + taxAmt) * 100) / 100;
-
-      const cgst = isInterStateDerived ? 0 : (itm.cgstAmount !== undefined ? Number(itm.cgstAmount) : Math.round((taxAmt / 2) * 100) / 100);
-      const sgst = isInterStateDerived ? 0 : (itm.sgstAmount !== undefined ? Number(itm.sgstAmount) : Math.round((taxAmt - cgst) * 100) / 100);
-      const igst = isInterStateDerived ? (itm.igstAmount !== undefined ? Number(itm.igstAmount) : taxAmt) : 0;
-
-      return {
-        productId: itm.productId || "",
-        name: itm.name || "",
-        description: itm.description || "",
-        sku: itm.sku || "",
-        quantity: qty,
-        unitPrice: unit,
-        taxableAmount: taxable,
-        gstPercent: gstRate,
-        cgstAmount: cgst,
-        sgstAmount: sgst,
-        igstAmount: igst,
-        taxAmount: taxAmt,
-        totalAmount: totalAmt
-      };
-    });
 
     const newCN = await CreditNote.create({
       creditNoteNumber: cnNumber,
@@ -4286,6 +4616,200 @@ app.post("/admin/credit-notes", verifyAdmin, async (req, res) => {
       return res.status(400).json({ message: "Credit note number already exists" });
     }
     res.status(500).json({ message: "Failed to create credit note", error: err.message });
+  }
+});
+
+// FULL UPDATE CREDIT NOTE (ADMIN - edit client, invoice link, line items, and totals)
+app.put("/admin/credit-notes/:id", verifyAdmin, async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ message: "Invalid credit note ID" });
+  }
+  try {
+    const cn = await CreditNote.findById(req.params.id);
+    if (!cn) return res.status(404).json({ message: "Credit Note not found" });
+
+    if (cn.status === "Cancelled") {
+      return res.status(400).json({ message: "Cancelled credit notes cannot be edited." });
+    }
+
+    const {
+      creditNoteNumber,
+      creditNoteDate,
+      invoiceId,
+      invoiceNumber,
+      customerId,
+      customerName,
+      customerEmail,
+      customerPhone,
+      customerCompany,
+      customerAddress,
+      customerGstin,
+      reason,
+      items,
+      deductFromInvoiceBalance,
+      refundMode,
+      refundReference,
+      notes,
+      revisionReason
+    } = req.body;
+
+    if (!customerName || !customerName.trim() || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "Customer name and at least one line item are required" });
+    }
+
+    const cleanRevisionReason = (revisionReason || "").trim();
+    if (!cleanRevisionReason) {
+      return res.status(400).json({ message: "A documented revision reason is required for statutory compliance." });
+    }
+
+    // Preserve existing credit note number (BUG-007)
+    const nextNumber = cn.creditNoteNumber;
+
+    const previousSnapshot = {
+      creditNoteNumber: cn.creditNoteNumber,
+      creditNoteDate: cn.creditNoteDate,
+      invoiceId: cn.invoiceId,
+      invoiceNumber: cn.invoiceNumber,
+      customerName: cn.customerName,
+      customerPhone: cn.customerPhone,
+      customerCompany: cn.customerCompany,
+      customerAddress: cn.customerAddress,
+      customerGstin: cn.customerGstin,
+      placeOfSupply: cn.placeOfSupply,
+      reason: cn.reason,
+      refundMode: cn.refundMode,
+      refundReference: cn.refundReference,
+      items: cn.items,
+      subtotal: cn.subtotal,
+      totalTax: cn.totalTax,
+      totalCreditAmount: cn.totalCreditAmount,
+      notes: cn.notes
+    };
+
+    const oldInvoiceId = cn.invoiceId;
+    const oldInvoiceNumber = cn.invoiceNumber;
+    const oldStatus = cn.status;
+    const oldCreditAmount = Number(cn.totalCreditAmount) || 0;
+
+    const {
+      pos,
+      isInterStateDerived,
+      formattedItems,
+      calcSubtotal,
+      calcTax,
+      finalCgst,
+      finalSgst,
+      finalIgst,
+      creditAmount
+    } = computeCreditNoteFinancials(req.body);
+
+    const nextInvoiceId = invoiceId !== undefined ? (invoiceId || "") : cn.invoiceId;
+    const nextInvoiceNumber = invoiceNumber !== undefined ? (invoiceNumber || "") : cn.invoiceNumber;
+    const hasLinkedInvoice = Boolean(nextInvoiceId || nextInvoiceNumber);
+
+    if (hasLinkedInvoice) {
+      const targetInvoice = await Invoice.findOne(nextInvoiceId ? { _id: nextInvoiceId } : { invoiceNumber: nextInvoiceNumber });
+      if (targetInvoice) {
+        const eligibilityCheck = await checkCreditNoteEligibility(targetInvoice, items, creditAmount, cn._id);
+        if (!eligibilityCheck.ok) {
+          return res.status(400).json({ message: eligibilityCheck.message });
+        }
+      }
+    }
+    const shouldDeduct = hasLinkedInvoice && (
+      deductFromInvoiceBalance !== undefined
+        ? Boolean(deductFromInvoiceBalance)
+        : oldStatus === "Applied to Invoice"
+    );
+
+    // Reverse prior invoice balance deduction if previously applied to an invoice
+    if (oldStatus === "Applied to Invoice" && (oldInvoiceId || oldInvoiceNumber)) {
+      const oldInv = await Invoice.findOne(oldInvoiceId ? { _id: oldInvoiceId } : { invoiceNumber: oldInvoiceNumber });
+      if (oldInv) {
+        const maxPossibleBalance = Math.max(0, Number(oldInv.grandTotal) - (Number(oldInv.amountPaid) || 0));
+        oldInv.balanceAmount = Math.min(maxPossibleBalance, (Number(oldInv.balanceAmount) || 0) + oldCreditAmount);
+        if (oldInv.balanceAmount > 0 && oldInv.paymentStatus === "Paid") {
+          oldInv.paymentStatus = (Number(oldInv.amountPaid) || 0) > 0 ? "Partial" : "Unpaid";
+        }
+        await oldInv.save();
+      }
+    }
+
+    cn.creditNoteNumber = nextNumber;
+    if (creditNoteDate) cn.creditNoteDate = new Date(creditNoteDate);
+    cn.invoiceId = nextInvoiceId;
+    cn.invoiceNumber = nextInvoiceNumber;
+    if (customerId !== undefined) cn.customerId = customerId || "";
+    cn.customerName = customerName.trim();
+    if (customerEmail !== undefined) cn.customerEmail = customerEmail || "";
+    if (customerPhone !== undefined) cn.customerPhone = customerPhone || "";
+    if (customerCompany !== undefined) cn.customerCompany = customerCompany || "";
+    if (customerAddress !== undefined) cn.customerAddress = customerAddress || "";
+    if (customerGstin !== undefined) cn.customerGstin = (customerGstin || "").trim().toUpperCase();
+    cn.placeOfSupply = pos;
+    cn.isInterState = isInterStateDerived;
+    if (reason !== undefined) cn.reason = reason || "Goods Returned";
+    cn.items = formattedItems;
+    cn.subtotal = calcSubtotal;
+    cn.cgstTotal = finalCgst;
+    cn.sgstTotal = finalSgst;
+    cn.igstTotal = finalIgst;
+    cn.totalTax = calcTax;
+    cn.totalCreditAmount = creditAmount;
+    if (refundMode !== undefined) cn.refundMode = refundMode || "Bank Transfer";
+    if (refundReference !== undefined) cn.refundReference = refundReference || "";
+    if (notes !== undefined) cn.notes = notes || "";
+
+    if (oldStatus !== "Refunded" && oldStatus !== "Closed") {
+      cn.status = shouldDeduct ? "Applied to Invoice" : "Issued";
+    }
+    cn.appliedInvoiceNumber = cn.status === "Applied to Invoice" && nextInvoiceNumber ? nextInvoiceNumber : "";
+
+    cn.revisionCount = (cn.revisionCount || 0) + 1;
+    if (!Array.isArray(cn.revisionHistory)) cn.revisionHistory = [];
+    cn.revisionHistory.push({
+      revisionNumber: cn.revisionCount,
+      revisedAt: new Date(),
+      revisedBy: req.user?.email || req.user?.name || "Admin",
+      reason: (revisionReason || "Credit note updated").trim(),
+      changedFields: ["full_edit"],
+      previousSnapshot
+    });
+    cn.updatedAt = new Date();
+
+    await cn.save();
+
+    // Re-apply invoice balance deduction if applicable
+    if (cn.status === "Applied to Invoice" && hasLinkedInvoice) {
+      const newInv = await Invoice.findOne(nextInvoiceId ? { _id: nextInvoiceId } : { invoiceNumber: nextInvoiceNumber });
+      if (newInv) {
+        const curBalance = Number(newInv.balanceAmount) || Math.max(0, Number(newInv.grandTotal) - (Number(newInv.amountPaid) || 0));
+        const newBalance = Math.max(0, curBalance - creditAmount);
+        newInv.balanceAmount = newBalance;
+        if (newBalance === 0) {
+          newInv.paymentStatus = "Paid";
+        }
+        const activeCNs = await CreditNote.find({
+          $or: [{ invoiceId: String(newInv._id) }, { invoiceNumber: newInv.invoiceNumber }],
+          status: { $ne: "Cancelled" }
+        }).lean();
+        const totalCreditedNow = activeCNs.reduce((s, item) => s + (Number(item.totalCreditAmount) || 0), 0);
+        newInv.documentStatus = totalCreditedNow >= (Number(newInv.grandTotal) - 1.0) ? "Credited" : "Partially Credited";
+        newInv.status = newInv.documentStatus;
+        await newInv.save();
+      }
+    }
+
+    res.json({
+      message: `Credit Note ${cn.creditNoteNumber} updated successfully`,
+      creditNote: cn
+    });
+  } catch (err) {
+    console.error("Failed to update credit note:", err);
+    if (err.code === 11000) {
+      return res.status(400).json({ message: "Credit note number already exists" });
+    }
+    res.status(500).json({ message: "Failed to update credit note", error: err.message });
   }
 });
 

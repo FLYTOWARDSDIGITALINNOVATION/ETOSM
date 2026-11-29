@@ -57,6 +57,7 @@ async function buildFavicons() {
   const icon32 = await makeIcon(32, 0.08);
   const icon48 = await makeIcon(48, 0.10);
   const icon96 = await makeIcon(96, 0.12);
+  const icon144 = await makeIcon(144, 0.12);
   const icon192 = await makeIcon(192, 0.12);
   const icon512 = await makeIcon(512, 0.12);
   
@@ -68,6 +69,7 @@ async function buildFavicons() {
   fs.writeFileSync('frontend/public/favicon-32x32.png', icon32);
   fs.writeFileSync('frontend/public/favicon-48x48.png', icon48);
   fs.writeFileSync('frontend/public/favicon-96x96.png', icon96);
+  fs.writeFileSync('frontend/public/favicon-144x144.png', icon144);
   fs.writeFileSync('frontend/public/logo192.png', icon192);
   fs.writeFileSync('frontend/public/logo512.png', icon512);
   fs.writeFileSync('frontend/public/apple-touch-icon.png', appleTouch);
@@ -103,9 +105,9 @@ async function buildFavicons() {
   }
 
   const icoBuffer = createIco([
-    { width: 16, height: 16, buffer: icon16 },
+    { width: 48, height: 48, buffer: icon48 },
     { width: 32, height: 32, buffer: icon32 },
-    { width: 48, height: 48, buffer: icon48 }
+    { width: 16, height: 16, buffer: icon16 }
   ]);
   fs.writeFileSync('frontend/public/favicon.ico', icoBuffer);
   console.log('Saved frontend/public/favicon.ico (size:', icoBuffer.length, 'bytes)');

@@ -9,11 +9,40 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import ProductCard from "../components/ProductCard";
 import { cacheGet, cacheSet } from "../utils/dataCache";
+import { applyPageSeoHead, removeSeoJsonLd } from "../utils/seoHead";
 import "./AllProductsPage.css";
 import "./SubcategoryProductsPage.css";
 
+const LITHIUM_ION_SEO = {
+  metaTitle: "Lithium-Ion Battery Solutions | ETOSM Technology",
+  metaDescription:
+    "Explore lithium-ion battery solutions from EToSM Technology for various applications. Find suitable battery options to meet your power and performance needs.",
+  metaKeywords: "Lithium-Ion Battery, Lithium-Ion Battery Solution",
+  siteName: "ETOSM Technology",
+  collectionPageName: "Lithium Ion - ETOSM Technology",
+};
+
+const LIFEPO4_SEO = {
+  metaTitle: "LiFePO4 (LFP) Battery Solutions | EToSM Technology",
+  metaDescription:
+    "Explore LiFePO4 (LFP) battery solutions from EToSM Technology for backup power, solar systems and electronic applications.",
+  metaKeywords: "LiFePO4(LFP) Battery",
+  siteName: "ETOSM Technology",
+  collectionPageName: "LiFePO4 Battery - ETOSM Technology",
+};
+
+const BATTERY_ACCESSORIES_SEO = {
+  metaTitle: "Battery Accessories | EToSM Technology",
+  metaDescription:
+    "Explore battery accessories at EToSM Technology for battery connections, power setups and various battery applications. Find suitable accessories for your needs.",
+  metaKeywords: "Battery Accessories",
+  siteName: "ETOSM Technology",
+  collectionPageName: "Battery Accessories - ETOSM Technology",
+};
+
 const SUBCATEGORY_METADATA = {
   "lithium-ion": {
+    ...LITHIUM_ION_SEO,
     canonicalSub: "lithium-ion-battery",
     title: "Lithium-Ion Battery",
     eyebrow: "BATTERY PACKS • RECHARGEABLE POWER",
@@ -43,6 +72,7 @@ const SUBCATEGORY_METADATA = {
     ]
   },
   "lithium-ion-battery": {
+    ...LITHIUM_ION_SEO,
     canonicalSub: "lithium-ion-battery",
     title: "Lithium-Ion Battery",
     eyebrow: "BATTERY PACKS • RECHARGEABLE POWER",
@@ -72,6 +102,7 @@ const SUBCATEGORY_METADATA = {
     ]
   },
   "lifepo4": {
+    ...LIFEPO4_SEO,
     canonicalSub: "lifepo4-battery",
     title: "LiFePO4 (LFP) Battery",
     eyebrow: "BATTERY PACKS • HIGH CYCLE LIFE",
@@ -101,6 +132,7 @@ const SUBCATEGORY_METADATA = {
     ]
   },
   "lifepo4-battery": {
+    ...LIFEPO4_SEO,
     canonicalSub: "lifepo4-battery",
     title: "LiFePO4 (LFP) Battery",
     eyebrow: "BATTERY PACKS • HIGH CYCLE LIFE",
@@ -130,6 +162,7 @@ const SUBCATEGORY_METADATA = {
     ]
   },
   "accessories": {
+    ...BATTERY_ACCESSORIES_SEO,
     canonicalSub: "battery-accessories",
     title: "Battery Accessories",
     eyebrow: "BATTERY PACKS • HARDWARE & ACCESSORIES",
@@ -159,6 +192,7 @@ const SUBCATEGORY_METADATA = {
     ]
   },
   "battery-accessories": {
+    ...BATTERY_ACCESSORIES_SEO,
     canonicalSub: "battery-accessories",
     title: "Battery Accessories",
     eyebrow: "BATTERY PACKS • HARDWARE & ACCESSORIES",
@@ -217,17 +251,32 @@ const SubcategoryProductsPage = () => {
     if (Array.isArray(cachedCat) && cachedCat.length > 0) return cachedCat;
     return [];
   });
-  const [loading, setLoading] = useState(() => {
-    const cachedAll = cacheGet("all_products_catalog");
-    const cachedCat = cacheGet("cat_products_battery-packs") || cacheGet("cat_products_batterypacks");
-    return !((Array.isArray(cachedAll) && cachedAll.length > 0) || (Array.isArray(cachedCat) && cachedCat.length > 0));
-  });
 
   // Dynamic document title & meta tags for SEO
   useEffect(() => {
-    document.title = `${meta.title} | EToSM Technology`;
+    const parentSlug = meta.parentCategorySlug || category || "battery-packs";
+    const subSlug = meta.canonicalSub || subKey || "products";
+    const canonicalUrl = `https://etosmtechnology.in/category/${parentSlug}/${subSlug}`;
+    const title = meta.metaTitle || `${meta.title} | EToSM Technology`;
+    const description = meta.metaDescription || meta.description;
+
+    applyPageSeoHead({
+      title,
+      description,
+      keywords: meta.metaKeywords,
+      canonicalUrl,
+      twitterTitle: title,
+      collectionPageName:
+        meta.collectionPageName || `${meta.title} - ETOSM Technology`,
+      siteName: meta.siteName || "ETOSM Technology",
+    });
+
     window.scrollTo(0, 0);
-  }, [meta.title]);
+
+    return () => {
+      removeSeoJsonLd();
+    };
+  }, [meta, category, subKey]);
 
   // Load products data
   useEffect(() => {
@@ -235,6 +284,7 @@ const SubcategoryProductsPage = () => {
     const fetchProducts = async () => {
       try {
         let loaded = [];
+        let loadedFromAll = false;
 
         // 1. Try category-specific endpoint
         try {
@@ -256,18 +306,17 @@ const SubcategoryProductsPage = () => {
             const data = await res.json();
             if (Array.isArray(data) && data.length > 0) {
               loaded = data;
+              loadedFromAll = true;
             }
           }
         }
 
         if (isMounted && loaded.length > 0) {
           setProducts(loaded);
-          cacheSet("all_products_catalog", loaded);
+          cacheSet(loadedFromAll ? "all_products_catalog" : "cat_products_battery-packs", loaded);
         }
       } catch (err) {
         console.error("Failed to load products for subcategory:", err);
-      } finally {
-        if (isMounted) setLoading(false);
       }
     };
 
@@ -368,12 +417,7 @@ const SubcategoryProductsPage = () => {
         <div className="subcat-container">
           {/* Product Grid */}
           <main className="subcat-products-container">
-            {loading ? (
-              <div className="subcat-loading-box">
-                <div className="subcat-spinner"></div>
-                <p>Loading {meta.title} products...</p>
-              </div>
-            ) : sortedProducts.length === 0 ? (
+            {sortedProducts.length === 0 ? (
               <div className="subcat-empty-box">
                 <Package size={52} className="empty-icon" />
                 <h3>No products found</h3>

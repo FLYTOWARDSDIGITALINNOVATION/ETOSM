@@ -36,14 +36,48 @@ import {
 import jsPDF from "jspdf";
 import { generateEtosmBulkInvoicesPdf } from "../utils/invoicePdfGenerator";
 import AdminLayout from "./AdminLayout";
+import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./BillingReportsPage.css";
+
+const DEFAULT_REPORTS_DATA = {
+  summary: {
+    totalSales: 0,
+    totalPaid: 0,
+    totalPendingBalance: 0,
+    totalTax: 0,
+    cgstTotal: 0,
+    sgstTotal: 0,
+    igstTotal: 0,
+    taxableAmount: 0,
+    collectionEfficiency: 0,
+    totalInvoicesCount: 0,
+    paidCount: 0,
+    partiallyPaidCount: 0,
+    unpaidCount: 0,
+    cancelledCount: 0
+  },
+  agingSummary: {
+    current: { count: 0, amount: 0 },
+    overdue1to15: { count: 0, amount: 0 },
+    overdue16to30: { count: 0, amount: 0 },
+    overdue31plus: { count: 0, amount: 0 }
+  },
+  paymentModeBreakdown: [],
+  dateWiseReports: [],
+  transactions: [],
+  topCustomers: [],
+  invoices: [],
+  skuSalesReport: [],
+  topSellingProducts: { byQuantity: [], byRevenue: [] },
+  auditorSalesRegister: [],
+  creditNotes: []
+};
 
 const BillingReportsPage = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
   // State
-  const [loading, setLoading] = useState(true);
   const [dateFilter, setDateFilter] = useState("this_month");
   const [customStartDate, setCustomStartDate] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0]
@@ -67,39 +101,10 @@ const BillingReportsPage = () => {
   const [bestsellerMetric, setBestsellerMetric] = useState("qty"); // "qty" | "revenue"
   const [bestsellerLimit, setBestsellerLimit] = useState(10); // 10 | 20 | "all"
 
-  // Data from backend
-  const [reportsData, setReportsData] = useState({
-    summary: {
-      totalSales: 0,
-      totalPaid: 0,
-      totalPendingBalance: 0,
-      totalTax: 0,
-      cgstTotal: 0,
-      sgstTotal: 0,
-      igstTotal: 0,
-      taxableAmount: 0,
-      collectionEfficiency: 0,
-      totalInvoicesCount: 0,
-      paidCount: 0,
-      partiallyPaidCount: 0,
-      unpaidCount: 0,
-      cancelledCount: 0
-    },
-    agingSummary: {
-      current: { count: 0, amount: 0 },
-      overdue1to15: { count: 0, amount: 0 },
-      overdue16to30: { count: 0, amount: 0 },
-      overdue31plus: { count: 0, amount: 0 }
-    },
-    paymentModeBreakdown: [],
-    dateWiseReports: [],
-    transactions: [],
-    topCustomers: [],
-    invoices: [],
-    skuSalesReport: [],
-    topSellingProducts: { byQuantity: [], byRevenue: [] },
-    auditorSalesRegister: [],
-    creditNotes: []
+  // Data from backend (instant from cache so page renders without spinner)
+  const [reportsData, setReportsData] = useState(() => {
+    const cached = getAdminSectionCache("billing_reports");
+    return cached && cached.summary ? { ...DEFAULT_REPORTS_DATA, ...cached } : DEFAULT_REPORTS_DATA;
   });
 
   // Modals
@@ -126,7 +131,6 @@ const BillingReportsPage = () => {
   // Fetch Reports
   const fetchBillingReports = async () => {
     try {
-      setLoading(true);
       const params = new URLSearchParams();
       params.append("dateFilter", dateFilter);
       if (dateFilter === "custom") {
@@ -150,11 +154,12 @@ const BillingReportsPage = () => {
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       const data = await res.json();
       setReportsData(data);
+      if (dateFilter === "this_month" && paymentStatusFilter === "all" && paymentModeFilter === "all" && !searchQuery.trim()) {
+        setAdminSectionCache("billing_reports", data);
+      }
     } catch (err) {
       console.error("Failed to load billing reports:", err);
       showToast("Error loading billing reports data", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -274,7 +279,7 @@ const BillingReportsPage = () => {
     showToast(`Exported ${filteredTransactions.length} transaction entries to CSV`);
   };
 
-  // BUG-016: Export Auditor-Ready GST Sales Register (CSV)
+  // BUG-008 / BUG-016: Export Auditor-Ready GST Sales Register (CSV)
   const handleExportAuditorGSTReport = () => {
     const list = reportsData.auditorSalesRegister || [];
     if (list.length === 0) {
@@ -282,73 +287,100 @@ const BillingReportsPage = () => {
       return;
     }
 
-    const headers = [
-      "Invoice Number",
-      "Invoice Date",
-      "Source Order ID",
-      "Sales Channel",
-      "Customer Name",
-      "Customer GSTIN",
-      "Billing State",
-      "Place of Supply",
-      "Taxable Value (INR)",
-      "CGST (INR)",
-      "SGST (INR)",
-      "IGST (INR)",
-      "Total GST (INR)",
-      "Round Off (INR)",
-      "Gross Total (INR)",
-      "Document Status",
-      "Payment Status",
-      "Linked Credit Notes",
-      "Credited Taxable (INR)",
-      "Credited GST (INR)",
-      "Credited Gross Total (INR)",
-      "Net Adjusted Taxable (INR)",
-      "Net Adjusted GST (INR)",
-      "Net Adjusted Sales Total (INR)"
-    ];
+    try {
+      const csvEscape = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+      const excelText = (val) => {
+        const str = String(val ?? "").trim();
+        return str && str !== "-" ? `"=""${str.replace(/"/g, '""')}"""` : csvEscape(str || "-");
+      };
+      const formatCNList = (cnVal) => {
+        if (Array.isArray(cnVal)) return cnVal.length > 0 ? cnVal.join("; ") : "-";
+        return cnVal ? String(cnVal) : "-";
+      };
 
-    const rows = [headers.join(",")];
-    list.forEach((inv) => {
-      rows.push([
-        `"${inv.invoiceNumber}"`,
-        `"${inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"}"`,
-        `"${(inv.sourceOrderNumber || "").replace(/"/g, '""')}"`,
-        `"${inv.salesChannel || "Direct"}"`,
-        `"${(inv.customerName || "").replace(/"/g, '""')}"`,
-        `"${inv.customerGstin || ""}"`,
-        `"${(inv.billingState || "").replace(/"/g, '""')}"`,
-        `"${(inv.placeOfSupply || "").replace(/"/g, '""')}"`,
-        Number(inv.taxableSubtotal || 0).toFixed(2),
-        Number(inv.cgstTotal || 0).toFixed(2),
-        Number(inv.sgstTotal || 0).toFixed(2),
-        Number(inv.igstTotal || 0).toFixed(2),
-        Number(inv.totalTax || 0).toFixed(2),
-        Number(inv.roundOff || 0).toFixed(2),
-        Number(inv.grandTotal || 0).toFixed(2),
-        `"${inv.documentStatus || "Issued"}"`,
-        `"${inv.paymentStatus || "Paid"}"`,
-        `"${(inv.linkedCreditNoteNumbers || []).join("; ")}"`,
-        Number(inv.totalCreditedTaxable || 0).toFixed(2),
-        Number(inv.totalCreditedTax || 0).toFixed(2),
-        Number(inv.totalCreditedGross || 0).toFixed(2),
-        Number(inv.netTaxable || 0).toFixed(2),
-        Number(inv.netTax || 0).toFixed(2),
-        Number(inv.netGross || 0).toFixed(2)
-      ].join(","));
-    });
+      const headers = [
+        "Invoice Number",
+        "Invoice Date",
+        "Source Order ID",
+        "Sales Channel",
+        "Customer Name",
+        "Customer GSTIN",
+        "Billing State / Place of Supply",
+        "Taxable Value (INR)",
+        "CGST (INR)",
+        "SGST (INR)",
+        "IGST (INR)",
+        "Total GST (INR)",
+        "Round Off (INR)",
+        "Gross Total (INR)",
+        "Document Status",
+        "Payment Status",
+        "Linked Credit Notes",
+        "Credited Taxable (INR)",
+        "Credited GST (INR)",
+        "Credited Gross Total (INR)",
+        "Net Adjusted Taxable (INR)",
+        "Net Adjusted GST (INR)",
+        "Net Adjusted Sales Total (INR)"
+      ];
 
-    const csvContent = rows.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ETOSM_Auditor_GST_Sales_Register_${new Date().toISOString().split("T")[0]}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast(`Exported ${list.length} auditor sales records to CSV`);
+      const rows = [headers.map(csvEscape).join(",")];
+      list.forEach((inv) => {
+        const taxableVal = Number(inv.taxableValue ?? inv.taxableSubtotal ?? 0);
+        const cgstVal = Number(inv.cgst ?? inv.cgstTotal ?? 0);
+        const sgstVal = Number(inv.sgst ?? inv.sgstTotal ?? 0);
+        const igstVal = Number(inv.igst ?? inv.igstTotal ?? 0);
+        const totalTaxVal = Number(inv.totalTax ?? cgstVal + sgstVal + igstVal);
+        const grossVal = Number(inv.grossTotal ?? inv.grandTotal ?? 0);
+        const creditedTaxableVal = Number(inv.creditedTaxable ?? inv.totalCreditedTaxable ?? 0);
+        const creditedTaxVal = Number(inv.creditedTax ?? inv.totalCreditedTax ?? 0);
+        const creditedGrossVal = Number(inv.creditedGross ?? inv.totalCreditedGross ?? 0);
+        const netTaxableVal = Number(inv.netTaxableSales ?? inv.netTaxable ?? (taxableVal - creditedTaxableVal));
+        const netTaxVal = Number(inv.netTaxAdjusted ?? inv.netTax ?? (totalTaxVal - creditedTaxVal));
+        const netGrossVal = Number(inv.netAuditedSales ?? inv.netGross ?? (grossVal - creditedGrossVal));
+
+        rows.push([
+          excelText(inv.invoiceNumber || ""),
+          csvEscape(inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "N/A"),
+          excelText(inv.sourceOrderNumber || "Direct"),
+          csvEscape(inv.channel || inv.salesChannel || "Direct"),
+          csvEscape(inv.customerName || ""),
+          csvEscape(inv.customerGstin || ""),
+          csvEscape(inv.placeOfSupply || inv.billingState || "33 - Tamil Nadu"),
+          taxableVal.toFixed(2),
+          cgstVal.toFixed(2),
+          sgstVal.toFixed(2),
+          igstVal.toFixed(2),
+          totalTaxVal.toFixed(2),
+          Number(inv.roundOff || 0).toFixed(2),
+          grossVal.toFixed(2),
+          csvEscape(inv.documentStatus || "Issued"),
+          csvEscape(inv.paymentStatus || "Paid"),
+          csvEscape(formatCNList(inv.linkedCreditNoteNumbers)),
+          creditedTaxableVal.toFixed(2),
+          creditedTaxVal.toFixed(2),
+          creditedGrossVal.toFixed(2),
+          netTaxableVal.toFixed(2),
+          netTaxVal.toFixed(2),
+          netGrossVal.toFixed(2)
+        ].join(","));
+      });
+
+      const csvContent = `\uFEFF${rows.join("\r\n")}`;
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `ETOSM_Auditor_GST_Sales_Register_${new Date().toISOString().split("T")[0]}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`Exported ${list.length} auditor sales records to CSV`);
+    } catch (err) {
+      console.error("Failed to export Auditor GST CSV:", err);
+      showToast(err.message || "Failed to export Auditor GST CSV", "error");
+    }
   };
 
   // BUG-016: Export Credit Notes Register (CSV)
@@ -715,7 +747,7 @@ const BillingReportsPage = () => {
         <div className="reports-page-header">
           <div className="header-title-box">
             <span className="reports-eyebrow">FINANCIAL INTELLIGENCE & AUDIT</span>
-            <h1>7. Billing Reports</h1>
+            <h1>Billing Reports</h1>
             <p>
               View total sales and paid amounts. Track pending payment balances. Generate date-wise invoice reports. Review billing transactions and payment summaries.
             </p>
@@ -977,14 +1009,7 @@ const BillingReportsPage = () => {
           </button>
         </div>
 
-        {/* Loading Spinner */}
-        {loading ? (
-          <div className="reports-loading-state">
-            <div className="r-spinner"></div>
-            <p>Compiling financial and billing reports data...</p>
-          </div>
-        ) : (
-          <>
+        {/* Report Tabs Content */}
             {/* ========================================================
                 TAB 1: FINANCIAL OVERVIEW, AGING & PAYMENT MODES
                ======================================================== */}
@@ -1214,65 +1239,80 @@ const BillingReportsPage = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {reportsData.auditorSalesRegister.map((inv, idx) => (
-                          <tr key={inv._id || idx}>
-                            <td>
-                              <strong>{inv.invoiceNumber}</strong>
-                              <div style={{ fontSize: "11px", color: "#64748b" }}>
-                                {inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "—"}
-                              </div>
-                            </td>
-                            <td>
-                              <div>{inv.sourceOrderNumber || "Direct"}</div>
-                              <small style={{ color: "#64748b" }}>{inv.salesChannel || "Storefront"}</small>
-                            </td>
-                            <td>
-                              <strong>{inv.customerName}</strong>
-                              {inv.customerGstin && (
-                                <div style={{ fontSize: "11px", fontFamily: "monospace", color: "#0369a1" }}>
-                                  {inv.customerGstin}
+                        {reportsData.auditorSalesRegister.map((inv, idx) => {
+                          const taxableVal = Number(inv.taxableValue ?? inv.taxableSubtotal ?? 0);
+                          const cgstVal = Number(inv.cgst ?? inv.cgstTotal ?? 0);
+                          const sgstVal = Number(inv.sgst ?? inv.sgstTotal ?? 0);
+                          const igstVal = Number(inv.igst ?? inv.igstTotal ?? 0);
+                          const totalTaxVal = Number(inv.totalTax ?? cgstVal + sgstVal + igstVal);
+                          const grossVal = Number(inv.grossTotal ?? inv.grandTotal ?? 0);
+                          const creditedGrossVal = Number(inv.creditedGross ?? inv.totalCreditedGross ?? 0);
+                          const netSalesVal = Number(inv.netAuditedSales ?? inv.netGross ?? (grossVal - creditedGrossVal));
+                          const cnDisplay = Array.isArray(inv.linkedCreditNoteNumbers)
+                            ? inv.linkedCreditNoteNumbers.join(", ")
+                            : (inv.linkedCreditNoteNumbers || "");
+                          return (
+                            <tr key={inv._id || idx}>
+                              <td>
+                                <strong>{inv.invoiceNumber}</strong>
+                                <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                  {inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : "—"}
                                 </div>
-                              )}
-                            </td>
-                            <td>
-                              <span style={{ fontSize: "12px" }}>{inv.placeOfSupply || "33 - Tamil Nadu"}</span>
-                            </td>
-                            <td style={{ textAlign: "right" }}>
-                              ₹{Number(inv.taxableSubtotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ textAlign: "right", fontSize: "11px", color: "#475569" }}>
-                              {inv.isInterState ? (
-                                <div>IGST: ₹{Number(inv.igstTotal || inv.totalTax || 0).toLocaleString("en-IN")}</div>
-                              ) : (
-                                <div>
-                                  CGST: ₹{Number(inv.cgstTotal || 0).toLocaleString("en-IN")}<br />
-                                  SGST: ₹{Number(inv.sgstTotal || 0).toLocaleString("en-IN")}
-                                </div>
-                              )}
-                            </td>
-                            <td style={{ textAlign: "right", fontWeight: "700" }}>
-                              ₹{Number(inv.grandTotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                            </td>
-                            <td style={{ textAlign: "right", color: inv.totalCreditedGross > 0 ? "#dc2626" : "#64748b" }}>
-                              {inv.totalCreditedGross > 0 ? (
-                                <div>
-                                  -₹{Number(inv.totalCreditedGross).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                                  <div style={{ fontSize: "10px", color: "#b91c1c" }}>
-                                    {(inv.linkedCreditNoteNumbers || []).join(", ")}
+                              </td>
+                              <td>
+                                <div>{inv.sourceOrderNumber || "Direct"}</div>
+                                <small style={{ color: "#64748b" }}>{inv.channel || inv.salesChannel || "Storefront"}</small>
+                              </td>
+                              <td>
+                                <strong>{inv.customerName}</strong>
+                                {inv.customerGstin && (
+                                  <div style={{ fontSize: "11px", fontFamily: "monospace", color: "#0369a1" }}>
+                                    {inv.customerGstin}
                                   </div>
-                                </div>
-                              ) : "—"}
-                            </td>
-                            <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a" }}>
-                              ₹{Number(inv.netGross !== undefined ? inv.netGross : inv.grandTotal).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                            </td>
+                                )}
+                              </td>
+                              <td>
+                                <span style={{ fontSize: "12px" }}>{inv.placeOfSupply || "33 - Tamil Nadu"}</span>
+                              </td>
+                              <td style={{ textAlign: "right" }}>
+                                ₹{taxableVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                              </td>
+                              <td style={{ textAlign: "right", fontSize: "11px", color: "#475569" }}>
+                                {inv.isInterState ? (
+                                  <div>IGST: ₹{(igstVal || totalTaxVal).toLocaleString("en-IN")}</div>
+                                ) : (
+                                  <div>
+                                    CGST: ₹{cgstVal.toLocaleString("en-IN")}<br />
+                                    SGST: ₹{sgstVal.toLocaleString("en-IN")}
+                                  </div>
+                                )}
+                              </td>
+                              <td style={{ textAlign: "right", fontWeight: "700" }}>
+                                ₹{grossVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                              </td>
+                              <td style={{ textAlign: "right", color: creditedGrossVal > 0 ? "#dc2626" : "#64748b" }}>
+                                {creditedGrossVal > 0 ? (
+                                  <div>
+                                    -₹{creditedGrossVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                    {cnDisplay && cnDisplay !== "-" && (
+                                      <div style={{ fontSize: "10px", color: "#b91c1c" }}>
+                                        {cnDisplay}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : "—"}
+                              </td>
+                              <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a" }}>
+                                ₹{netSalesVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                              </td>
                             <td style={{ textAlign: "center" }}>
                               <span className={`status-pill ${String(inv.documentStatus || "").toLowerCase().replace(/\s+/g, "-")}`}>
                                 {inv.documentStatus || "Issued"}
                               </span>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1802,8 +1842,6 @@ const BillingReportsPage = () => {
                 )}
               </div>
             )}
-          </>
-        )}
 
         {/* MODAL: DAY-SPECIFIC INVOICE DRILLDOWN */}
         {selectedDayReport && (

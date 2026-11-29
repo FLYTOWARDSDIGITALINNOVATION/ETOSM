@@ -7,14 +7,16 @@ import "./Header.css";
 import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
 import { categoryToSlug } from "../utils/categorySlug";
+import { cacheGet, cacheSet } from "../utils/dataCache";
 
 const Header = ({ onSearch }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileProductsOpen, setIsMobileProductsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(() => cacheGet("all_categories_catalog") || []);
   const [localSearch, setLocalSearch] = useState("");
-  const [allProducts, setAllProducts] = useState([]);
+  const [allProducts, setAllProducts] = useState(() => cacheGet("all_products_catalog") || []);
   const [isDropdownVisible, setIsDropdownVisible] = useState(false);
   const searchWrapperRef = useRef(null);
 
@@ -28,7 +30,12 @@ const Header = ({ onSearch }) => {
   useEffect(() => {
     fetch(`${API_BASE_URL}/categories`)
       .then(res => res.json())
-      .then(data => setCategories(data))
+      .then(data => {
+        if (Array.isArray(data)) {
+          setCategories(data);
+          cacheSet("all_categories_catalog", data);
+        }
+      })
       .catch(err => console.error("Failed to fetch categories", err));
   }, []);
 
@@ -37,7 +44,10 @@ const Header = ({ onSearch }) => {
     fetch(`${API_BASE_URL}/products/all`)
       .then(res => res.json())
       .then(data => {
-        if (Array.isArray(data)) setAllProducts(data);
+        if (Array.isArray(data)) {
+          setAllProducts(data);
+          cacheSet("all_products_catalog", data);
+        }
       })
       .catch(err => console.error("Failed to fetch products in header", err));
   }, []);
@@ -144,20 +154,41 @@ const Header = ({ onSearch }) => {
         {isMobileMenuOpen ? (
           <ul className="nav-links active">
             <li>
-              <Link to="/" className="nav-item">
+              <Link to="/" className="nav-item" onClick={() => setIsMobileMenuOpen(false)}>
                 <FaHome className="nav-icon-small" /> Home
               </Link>
             </li>
-            <li className="dropdown">
-              <Link to="/all-products" className="nav-item" onClick={() => setIsMobileMenuOpen(false)}>
-                <FaBox className="nav-icon-small" /> Products <FaChevronDown className="dropdown-caret" />
-              </Link>
+            <li className={`dropdown ${isMobileProductsOpen ? "mobile-open" : ""}`}>
+              <div className="mobile-dropdown-row">
+                <Link
+                  to="/all-products"
+                  className="nav-item"
+                  style={{ flex: 1, borderBottom: "none" }}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  <FaBox className="nav-icon-small" /> Products
+                </Link>
+                <button
+                  type="button"
+                  className="mobile-dropdown-toggle"
+                  onClick={() => setIsMobileProductsOpen((prev) => !prev)}
+                  aria-label="Toggle product categories"
+                >
+                  <FaChevronDown
+                    className={`dropdown-caret ${isMobileProductsOpen ? "rotated" : ""}`}
+                  />
+                </button>
+              </div>
               <ul className="dropdown-menu">
                 {Array.isArray(categories) && categories
                   .filter(cat => cat.name !== "BATTERY PACKS") // capital letters BATTERY PACKS commented out
                   .map(cat => (
                   <li key={cat._id}>
-                    <Link to={`/category/${categoryToSlug(cat.name)}`} className="dropdown-item">
+                    <Link
+                      to={`/category/${categoryToSlug(cat.name)}`}
+                      className="dropdown-item"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
                       <span className="item-dot"></span> {cat.name}
                     </Link>
                   </li>
@@ -165,12 +196,12 @@ const Header = ({ onSearch }) => {
               </ul>
             </li>
             <li>
-              <Link to="/about" className="nav-item">
+              <Link to="/about" className="nav-item" onClick={() => setIsMobileMenuOpen(false)}>
                 <FaInfoCircle className="nav-icon-small" /> About
               </Link>
             </li>
             <li>
-              <Link to="/contact" className="nav-item">
+              <Link to="/contact" className="nav-item" onClick={() => setIsMobileMenuOpen(false)}>
                 <FaEnvelope className="nav-icon-small" /> Contact Us
               </Link>
             </li>

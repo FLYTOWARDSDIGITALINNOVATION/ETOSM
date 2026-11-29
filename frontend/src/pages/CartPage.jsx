@@ -83,11 +83,14 @@ const CartPage = () => {
 
                     <div className="product-details">
                       <div className="product-header">
-                        <h3>{item.name}</h3>
-                        {item.variation && <p className="product-variation">Size: {item.variation}</p>}
+                        <div className="product-title-wrap">
+                          <h3>{item.name}</h3>
+                          {item.variation && <p className="product-variation">Size: {item.variation}</p>}
+                        </div>
                         <button
                           className="delete-btn"
                           onClick={() => removeFromCart(item.productId)}
+                          aria-label="Remove item"
                         >
                           <Trash2 size={18} />
                         </button>
@@ -124,12 +127,14 @@ const CartPage = () => {
                           </button>
                         </div>
 
-                        <span className="current-price">
-                          ₹{(Number(item.unitPrice || item.price) * Number(item.qty)).toFixed(2)}
-                          <span style={{ fontSize: '11px', color: '#6b7280', marginLeft: '6px', fontWeight: 'normal' }}>(excl. {item.gstPercent !== undefined ? item.gstPercent : 18}% GST)</span>
-                        </span>
-
-
+                        <div className="current-price">
+                          <span className="price-main">
+                            ₹{(Number(item.unitPrice || item.price) * Number(item.qty)).toFixed(2)}
+                          </span>
+                          <span className="price-gst-note">
+                            (excl. {item.gstPercent !== undefined ? item.gstPercent : 18}% GST)
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>

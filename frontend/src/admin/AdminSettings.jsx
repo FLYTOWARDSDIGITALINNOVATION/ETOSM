@@ -377,17 +377,17 @@ const AdminSettings = () => {
 
               <div className="seq-grid-row">
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Prefix</label>
+                  <label>Prefix / Series Format</label>
                   <input
                     type="text"
                     name="invoicePrefix"
-                    placeholder="e.g. INV"
+                    placeholder="e.g. INV-26-27"
                     value={settings.invoicePrefix || ""}
                     onChange={handleChange}
                     required
                   />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    e.g. INV, ETOSM
+                    e.g. INV-26-27, INV-2026, INV-&#123;FY&#125;, INV
                   </small>
                 </div>
 
@@ -397,18 +397,18 @@ const AdminSettings = () => {
                     type="number"
                     name="invoiceSequence"
                     min="1"
-                    placeholder="e.g. 1 or 1001"
+                    placeholder="e.g. 101"
                     value={settings.invoiceSequence || 1}
                     onChange={handleChange}
                     required
                   />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    Starting / next number (e.g. 1, 1001)
+                    Next issued sequence (e.g. 101, 1001)
                   </small>
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Digit Padding</label>
+                  <label>Minimum Digit Width</label>
                   <select
                     name="invoicePadding"
                     value={settings.invoicePadding || 4}
@@ -421,7 +421,7 @@ const AdminSettings = () => {
                     <option value="6">6 Digits (e.g. 000001)</option>
                   </select>
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    Leading zeros length
+                    Min width (expands beyond 9999)
                   </small>
                 </div>
               </div>
@@ -431,12 +431,25 @@ const AdminSettings = () => {
                   <span className="seq-preview-label">Live Next Invoice Format:</span>
                 </div>
                 <div className="seq-preview-badge">
-                  {(settings.invoicePrefix || "INV").trim().toUpperCase()}-{new Date().getFullYear()}-{String(settings.invoiceSequence || 1).padStart(Number(settings.invoicePadding) || 4, "0")}
+                  {(() => {
+                    const now = new Date();
+                    const yr = now.getFullYear();
+                    const fyStart = now.getMonth() >= 3 ? yr : yr - 1;
+                    const fy = `${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
+                    const pfx = (settings.invoicePrefix || "INV")
+                      .trim()
+                      .toUpperCase()
+                      .replace(/\{YYYY\}/g, String(yr))
+                      .replace(/\{YY\}/g, String(yr).slice(-2))
+                      .replace(/\{FY\}/g, fy)
+                      .replace(/[-/\s]+$/g, "") || "INV";
+                    return `${pfx}-${String(settings.invoiceSequence || 1).padStart(Number(settings.invoicePadding) || 4, "0")}`;
+                  })()}
                 </div>
               </div>
             </div>
 
-            {/* BUG-002: Credit Note Number Sequence Configuration */}
+            {/* BUG-001: Credit Note Number Sequence Configuration */}
             <div className="seq-config-card">
               <h4>
                 <Hash size={18} color="#e3000f" />
@@ -445,17 +458,17 @@ const AdminSettings = () => {
 
               <div className="seq-grid-row">
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Prefix</label>
+                  <label>Prefix / Series Format</label>
                   <input
                     type="text"
                     name="creditNotePrefix"
-                    placeholder="e.g. CN"
+                    placeholder="e.g. CN-26-27"
                     value={settings.creditNotePrefix || ""}
                     onChange={handleChange}
                     required
                   />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    e.g. CN, CRN
+                    e.g. CN-26-27, CN-2026, CN-&#123;FY&#125;, CN
                   </small>
                 </div>
 
@@ -465,18 +478,18 @@ const AdminSettings = () => {
                     type="number"
                     name="creditNoteSequence"
                     min="1"
-                    placeholder="e.g. 1 or 1001"
+                    placeholder="e.g. 5 or 101"
                     value={settings.creditNoteSequence || 1}
                     onChange={handleChange}
                     required
                   />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    Starting / next number (e.g. 1, 1001)
+                    Next issued sequence (e.g. 5, 101)
                   </small>
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Digit Padding</label>
+                  <label>Minimum Digit Width</label>
                   <select
                     name="creditNotePadding"
                     value={settings.creditNotePadding || 4}
@@ -489,7 +502,7 @@ const AdminSettings = () => {
                     <option value="6">6 Digits (e.g. 000001)</option>
                   </select>
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    Leading zeros length
+                    Min width (expands beyond 9999)
                   </small>
                 </div>
               </div>
@@ -499,7 +512,20 @@ const AdminSettings = () => {
                   <span className="seq-preview-label">Live Next Credit Note Format:</span>
                 </div>
                 <div className="seq-preview-badge">
-                  {(settings.creditNotePrefix || "CN").trim().toUpperCase()}-{new Date().getFullYear()}-{String(settings.creditNoteSequence || 1).padStart(Number(settings.creditNotePadding) || 4, "0")}
+                  {(() => {
+                    const now = new Date();
+                    const yr = now.getFullYear();
+                    const fyStart = now.getMonth() >= 3 ? yr : yr - 1;
+                    const fy = `${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
+                    const pfx = (settings.creditNotePrefix || "CN")
+                      .trim()
+                      .toUpperCase()
+                      .replace(/\{YYYY\}/g, String(yr))
+                      .replace(/\{YY\}/g, String(yr).slice(-2))
+                      .replace(/\{FY\}/g, fy)
+                      .replace(/[-/\s]+$/g, "") || "CN";
+                    return `${pfx}-${String(settings.creditNoteSequence || 1).padStart(Number(settings.creditNotePadding) || 4, "0")}`;
+                  })()}
                 </div>
               </div>
             </div>

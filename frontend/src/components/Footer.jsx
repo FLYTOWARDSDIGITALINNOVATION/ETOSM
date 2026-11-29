@@ -1,16 +1,45 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, memo } from "react";
 import { Link } from "react-router-dom";
 import API_BASE_URL from "../apiConfig";
 import { categoryToSlug } from "../utils/categorySlug";
+import { cacheGet, cacheSet } from "../utils/dataCache";
 
-export default function Footer() {
-  const [categories, setCategories] = useState([]);
+const DEFAULT_FOOTER_CATEGORIES = [
+  { _id: "battery-packs", name: "Battery Packs" },
+  { _id: "electronics-components", name: "Electronics Components" },
+  { _id: "amplifier", name: "Amplifier" },
+  { _id: "bms", name: "Battery Management System" },
+];
+
+function Footer() {
+  const [categories, setCategories] = useState(() => {
+    const cached = cacheGet("all_categories_catalog");
+    return Array.isArray(cached) && cached.length > 0
+      ? cached
+      : DEFAULT_FOOTER_CATEGORIES;
+  });
 
   useEffect(() => {
+    const cached = cacheGet("all_categories_catalog");
+    if (Array.isArray(cached) && cached.length > 0) {
+      setCategories(cached);
+      return;
+    }
+
+    let isCancelled = false;
     fetch(`${API_BASE_URL}/categories`)
-      .then(res => res.json())
-      .then(data => setCategories(data))
-      .catch(err => console.error("Failed to fetch categories", err));
+      .then((res) => res.json())
+      .then((data) => {
+        if (!isCancelled && Array.isArray(data) && data.length > 0) {
+          setCategories(data);
+          cacheSet("all_categories_catalog", data);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isCancelled = true;
+    };
   }, []);
 
   return (
@@ -70,3 +99,5 @@ export default function Footer() {
     </footer>
   );
 }
+
+export default memo(Footer);

@@ -3,7 +3,6 @@ import { useLocation, Link } from "react-router-dom";
 import {
   Search,
   Box,
-  RefreshCw,
   LayoutGrid,
   BatteryCharging,
   Cpu,
@@ -20,6 +19,7 @@ import Footer from "../components/Footer";
 import ProductCard from "../components/ProductCard";
 import API_BASE_URL from "../apiConfig";
 import { cacheGet, cacheSet } from "../utils/dataCache";
+import { applyPageSeoHead, removeSeoJsonLd } from "../utils/seoHead";
 import "./AllProductsPage.css";
 
 // Curated Category list matching the reference image layout
@@ -56,8 +56,32 @@ const AllProductsPage = () => {
   const [selectedSubcategory, setSelectedSubcategory] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState("default");
-  const [loading, setLoading] = useState(() => !(cacheGet("all_products_catalog") && cacheGet("all_products_catalog").length > 0));
   const location = useLocation();
+
+  useEffect(() => {
+    applyPageSeoHead({
+      title: "Electronic Components for Various Applications | EToSM",
+      description:
+        "Explore electronic components for various applications at EToSM Technology, including power supplies, lithium batteries, BMS modules and electronic products.",
+      keywords: "electronic components for various applications",
+      canonicalUrl: "https://etosmtechnology.in/all-products",
+      googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
+      ogType: "website",
+      siteName: "EToSM Technology",
+      ogUpdatedTime: "2026-11-28T11:09:58+05:30",
+      twitterTitle: "Electronic Components for Various Applications | EToSM",
+      collectionPageName: "ETOSM Technology Products",
+      pageType: "CollectionPage",
+      organizationType: "ElectronicsStore",
+      placeId: "https://etosmtechnology.in/#place",
+      locationId: "https://etosmtechnology.in/#place",
+      webpageUrl: "https://etosmtechnology.in/all-products/",
+    });
+
+    return () => {
+      removeSeoJsonLd();
+    };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -72,10 +96,6 @@ const AllProductsPage = () => {
   }, [location.search]);
 
   const fetchData = async () => {
-    // Only show loading indicator if no cached products exist
-    if (!cacheGet("all_products_catalog")) {
-      setLoading(true);
-    }
     try {
       const [prodRes, catRes] = await Promise.all([
         fetch(`${API_BASE_URL}/products/all`),
@@ -94,8 +114,6 @@ const AllProductsPage = () => {
       }
     } catch (err) {
       console.error("Failed to load catalog products:", err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -384,12 +402,7 @@ const AllProductsPage = () => {
           SECTION 4: PRODUCT CARDS LISTING (GRID)
           ========================================================= */}
       <main className="catalog-content-container">
-        {loading ? (
-          <div className="catalog-loading-box">
-            <RefreshCw size={36} className="catalog-spin" />
-            <p>Loading full products catalog...</p>
-          </div>
-        ) : sortedProducts.length === 0 ? (
+        {sortedProducts.length === 0 ? (
           <div className="catalog-empty-box">
             <Box size={52} className="empty-box-icon" />
             <h3>No products found</h3>

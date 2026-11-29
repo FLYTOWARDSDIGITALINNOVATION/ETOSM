@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Package, Clock, Eye, X, MapPin, CreditCard, ShoppingBag, Printer, Search, FileText } from "lucide-react";
 import AdminLayout from "./AdminLayout";
+import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./AdminOrdersPage.css";
 
 const STATUS_OPTIONS = [
@@ -15,8 +16,7 @@ const STATUS_OPTIONS = [
 
 const AdminOrdersPage = () => {
   const navigate = useNavigate();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState(() => getAdminSectionCache("orders")?.items || []);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -35,7 +35,6 @@ const AdminOrdersPage = () => {
   // ✅ FETCH ORDERS
   const fetchOrders = async () => {
     try {
-      setLoading(true);
       const token = localStorage.getItem("token");
 
       let url = `${API_BASE_URL}/admin/orders`;
@@ -54,20 +53,19 @@ const AdminOrdersPage = () => {
       }
 
       const data = await res.json();
-      console.log("Orders data:", data); // Debugging log
 
       if (data && Array.isArray(data.orders)) {
         const sortedOrders = [...data.orders].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
         setOrders(sortedOrders);
+        if (!(fromDate && toDate)) {
+          setAdminSectionCache("orders", { items: sortedOrders });
+        }
       } else {
         console.error("Invalid data format:", data);
         setOrders([]);
       }
     } catch (err) {
       console.error("Failed to load orders", err);
-      alert(`Error loading orders: ${err.message}`);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -99,16 +97,8 @@ const AdminOrdersPage = () => {
           <p>View and manage all customer orders</p>
         </div>
 
-        {/* 🔄 LOADING */}
-        {loading && (
-          <div className="loading-state">
-            <Clock size={40} className="spin" />
-            <p>Loading orders...</p>
-          </div>
-        )}
-
         {/* 📭 EMPTY */}
-        {!loading && orders.length === 0 && (
+        {orders.length === 0 && (
           <div className="empty-state">
             <Package size={48} />
             <p>No orders found</p>
@@ -116,7 +106,7 @@ const AdminOrdersPage = () => {
         )}
 
         {/* 📦 TABLE */}
-        {!loading && orders.length > 0 && (
+        {orders.length > 0 && (
           <>
             <div className="orders-filter-bar">
               <div className="filter-search-box">

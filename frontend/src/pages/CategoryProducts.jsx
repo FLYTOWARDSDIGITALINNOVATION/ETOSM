@@ -23,6 +23,7 @@ import Header from "../components/Header";
 import Footer from "../components/Footer";
 import { cacheGet, cacheSet } from "../utils/dataCache";
 import { categoryToSlug, findMatchingCategory, getCategoryDisplayTitle, resolveCategoryQueryName, normalizeCategoryKey, getCategorySeoContent } from "../utils/categorySlug";
+import { applyPageSeoHead, removeSeoJsonLd } from "../utils/seoHead";
 import "./CategoryProducts.css";
 
 const PRODUCTS_PER_PAGE = 30;
@@ -73,16 +74,44 @@ const CategoryProducts = () => {
 
   const targetCategoryParam = canonicalSlug || category || "";
   const cacheKey = `cat_products_${targetCategoryParam.toLowerCase()}`;
-  const [products, setProducts] = useState(() => {
-    const cached = cacheGet(cacheKey);
-    return Array.isArray(cached) && cached.length > 0 ? cached : [];
-  });
+
+  const canonCatKey = (val) => {
+    const base = normalizeCategoryKey(val).replace(/^electronics/, "electronic").replace(/s$/, "");
+    if (
+      base === "bms" ||
+      base === "bmssolution" ||
+      base === "batterymanagement" ||
+      base === "batterymanagementsystem"
+    ) {
+      return "bms";
+    }
+    return base;
+  };
+
+  const getInstantCategoryProducts = (slugParam) => {
+    if (!slugParam) return [];
+    const key = `cat_products_${slugParam.toLowerCase()}`;
+    const cached = cacheGet(key);
+    if (Array.isArray(cached) && cached.length > 0) return cached;
+    const allCached = cacheGet("all_products_catalog");
+    if (Array.isArray(allCached) && allCached.length > 0) {
+      const targetKey = canonCatKey(slugParam);
+      return allCached.filter(p => {
+        if (p.isVisible === false) return false;
+        if (canonCatKey(p.category) === targetKey) return true;
+        if (targetKey === "bms" && canonCatKey(p.subcategory) === "bms") return true;
+        return false;
+      });
+    }
+    return [];
+  };
+
+  const [products, setProducts] = useState(() => getInstantCategoryProducts(targetCategoryParam));
+  const [hasFetched, setHasFetched] = useState(() => getInstantCategoryProducts(targetCategoryParam).length > 0);
   const [selectedSubcategory, setSelectedSubcategory] = useState("");
-  const [loading, setLoading] = useState(() => {
-    const cached = cacheGet(cacheKey);
-    return !(Array.isArray(cached) && cached.length > 0);
-  });
   const [currentPage, setCurrentPage] = useState(1);
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
 
   // Fetch all categories to get subcategories for the current category
   useEffect(() => {
@@ -99,13 +128,18 @@ const CategoryProducts = () => {
   // Fetch products for the active category with multi-tier fallback (resolves slug to DB category name)
   useEffect(() => {
     if (!targetCategoryParam) return;
-    const queryName = resolveCategoryQueryName(targetCategoryParam, categories);
-    if (!queryName) return;
 
-    if (!cacheGet(cacheKey)) setLoading(true);
+    // Immediately show cached products for the new category (0ms transition)
+    const instantProducts = getInstantCategoryProducts(targetCategoryParam);
+    setProducts(instantProducts);
+    setHasFetched(instantProducts.length > 0);
     setSelectedSubcategory(""); // Reset subcategory filter on category change
     setCurrentPage(1);          // Reset to page 1 on category change
 
+    const queryName = resolveCategoryQueryName(targetCategoryParam, categoriesRef.current);
+    if (!queryName) return;
+
+    let isCancelled = false;
     const loadCategoryProducts = async () => {
       try {
         let loadedProducts = [];
@@ -144,10 +178,14 @@ const CategoryProducts = () => {
             const allRes = await fetch(`${API_BASE_URL}/products/all`);
             if (allRes.ok) {
               const allProducts = await allRes.json();
-              const targetKey = normalizeCategoryKey(targetCategoryParam);
+              if (Array.isArray(allProducts) && allProducts.length > 0) {
+                cacheSet("all_products_catalog", allProducts);
+              }
+              const targetKey = canonCatKey(targetCategoryParam);
               loadedProducts = (allProducts || []).filter(p => {
-                const pKey = normalizeCategoryKey(p.category);
-                return pKey === targetKey;
+                if (canonCatKey(p.category) === targetKey) return true;
+                if (targetKey === "bms" && canonCatKey(p.subcategory) === "bms") return true;
+                return false;
               });
             }
           } catch (e) {
@@ -155,19 +193,24 @@ const CategoryProducts = () => {
           }
         }
 
-        setProducts(loadedProducts);
-        if (loadedProducts.length > 0) {
-          cacheSet(cacheKey, loadedProducts);
+        if (!isCancelled) {
+          setProducts(loadedProducts);
+          setHasFetched(true);
+          if (loadedProducts.length > 0) {
+            cacheSet(cacheKey, loadedProducts);
+          }
         }
-        setLoading(false);
       } catch (err) {
         console.error("Error fetching category products:", err);
-        setLoading(false);
+        if (!isCancelled) setHasFetched(true);
       }
     };
 
     loadCategoryProducts();
-  }, [targetCategoryParam, categories, cacheKey]);
+    return () => {
+      isCancelled = true;
+    };
+  }, [targetCategoryParam, cacheKey]);
 
   // Reset to page 1 whenever subcategory changes
   const handleSubcategoryChange = (sub) => {
@@ -183,55 +226,38 @@ const CategoryProducts = () => {
   const displayTitle = getCategoryDisplayTitle(targetCategoryParam, categories);
   const seoContent = getCategorySeoContent(targetCategoryParam, displayTitle);
 
-  // Dynamic SEO Meta Title, Description & Canonical URL
+  // Dynamic SEO Meta Tags, Canonical URL & Structured Data (JSON-LD)
   useEffect(() => {
     const metaTitle =
       seoContent?.metaTitle ||
       `${displayTitle || "Products"} | EToSM Technology`;
-    document.title = metaTitle;
 
-    // Meta description
     const metaDescription =
       seoContent?.metaDescription ||
       seoContent?.section1?.description ||
       `Explore high quality ${displayTitle || "electronics"} products, modules, and accessories at EToSM Technology.`;
 
-    let metaDescEl = document.querySelector('meta[name="description"]');
-    if (!metaDescEl) {
-      metaDescEl = document.createElement("meta");
-      metaDescEl.name = "description";
-      document.head.appendChild(metaDescEl);
-    }
-    metaDescEl.content = metaDescription;
-
-    // OpenGraph Title & Description
-    let ogTitleEl = document.querySelector('meta[property="og:title"]');
-    if (!ogTitleEl) {
-      ogTitleEl = document.createElement("meta");
-      ogTitleEl.setAttribute("property", "og:title");
-      document.head.appendChild(ogTitleEl);
-    }
-    ogTitleEl.content = metaTitle;
-
-    let ogDescEl = document.querySelector('meta[property="og:description"]');
-    if (!ogDescEl) {
-      ogDescEl = document.createElement("meta");
-      ogDescEl.setAttribute("property", "og:description");
-      document.head.appendChild(ogDescEl);
-    }
-    ogDescEl.content = metaDescription;
-
-    // Canonical Link
     const canonicalHref =
       seoContent?.canonicalUrl ||
       `https://etosmtechnology.in/category/${canonicalSlug || targetCategoryParam}`;
-    let canonicalEl = document.querySelector('link[rel="canonical"]');
-    if (!canonicalEl) {
-      canonicalEl = document.createElement("link");
-      canonicalEl.rel = "canonical";
-      document.head.appendChild(canonicalEl);
-    }
-    canonicalEl.href = canonicalHref;
+
+    const twitterTitle =
+      seoContent?.twitterTitle ||
+      `Category - ${displayTitle || "Products"}-ETOSM Technology`;
+
+    applyPageSeoHead({
+      title: metaTitle,
+      description: metaDescription,
+      canonicalUrl: canonicalHref,
+      twitterTitle,
+      collectionPageName:
+        seoContent?.collectionPageName ||
+        `${displayTitle || "Category"}-ETOSM Technology`,
+    });
+
+    return () => {
+      removeSeoJsonLd();
+    };
   }, [seoContent, displayTitle, canonicalSlug, targetCategoryParam]);
 
   const handleScrollToProducts = () => {
@@ -533,9 +559,7 @@ const CategoryProducts = () => {
               </div>
               <main className="category-main-content">
                 <div className="product-grid">
-                  {loading ? (
-                    <p>Loading products...</p>
-                  ) : filteredProducts.length === 0 ? (
+                  {hasFetched && filteredProducts.length === 0 ? (
                     <p className="no-products-message">No products found in this subcategory</p>
                   ) : (
                     paginatedProducts.map((product, idx) => (
@@ -549,9 +573,7 @@ const CategoryProducts = () => {
           ) : (
             <>
               <div className="product-grid">
-                {loading ? (
-                  <p>Loading products...</p>
-                ) : products.length === 0 ? (
+                {hasFetched && products.length === 0 ? (
                   <p>No products found</p>
                 ) : (
                   paginatedProducts.map((product, idx) => (
