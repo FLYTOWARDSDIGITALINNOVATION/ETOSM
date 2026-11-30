@@ -254,10 +254,20 @@ const SubcategoryProductsPage = () => {
 
   // Dynamic document title & meta tags for SEO
   useEffect(() => {
+    window.scrollTo(0, 0);
+
+    if (!meta?.metaTitle) {
+      removeSeoJsonLd();
+      document.title = `${meta?.title || "Products"} | EToSM Technology`;
+      return () => {
+        removeSeoJsonLd();
+      };
+    }
+
     const parentSlug = meta.parentCategorySlug || category || "battery-packs";
     const subSlug = meta.canonicalSub || subKey || "products";
     const canonicalUrl = `https://etosmtechnology.in/category/${parentSlug}/${subSlug}`;
-    const title = meta.metaTitle || `${meta.title} | EToSM Technology`;
+    const title = meta.metaTitle;
     const description = meta.metaDescription || meta.description;
 
     applyPageSeoHead({
@@ -270,8 +280,6 @@ const SubcategoryProductsPage = () => {
         meta.collectionPageName || `${meta.title} - ETOSM Technology`,
       siteName: meta.siteName || "ETOSM Technology",
     });
-
-    window.scrollTo(0, 0);
 
     return () => {
       removeSeoJsonLd();

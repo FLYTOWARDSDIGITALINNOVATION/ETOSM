@@ -20,6 +20,8 @@ function buildSeoHeadHtml({
   pageType = 'CollectionPage',
   organizationType = 'ElectronicsStore',
   organizationName = 'ETOSM Technology',
+  openingHours = ['Monday,Tuesday,Wednesday,Thursday,Friday,Saturday 09:00-18:00'],
+  searchActionTarget,
   placeId,
   locationId,
   webpageUrl,
@@ -27,10 +29,11 @@ function buildSeoHeadHtml({
   datePublished,
   dateModified,
 }) {
-  const resolvedPlaceId = placeId || `${canonicalUrl}/#place`;
+  const normalizedCanonical = canonicalUrl.replace(/\/+$/, '');
+  const resolvedPlaceId = placeId || `${normalizedCanonical}/#place`;
   const resolvedLocationId = locationId || resolvedPlaceId;
   const resolvedPrimaryImageId = primaryImageUrl
-    ? `${canonicalUrl}/#primaryImage`
+    ? `${normalizedCanonical}/#primaryImage`
     : null;
 
   const graphNodes = [
@@ -66,9 +69,7 @@ function buildSeoHeadHtml({
         url: 'https://etosmtechnology.in/logo1.png',
       },
       priceRange: '$$$$',
-      openingHours: [
-        'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday 09:00-18:00',
-      ],
+      openingHours,
       location: {
         '@id': resolvedLocationId,
       },
@@ -87,6 +88,15 @@ function buildSeoHeadHtml({
         '@id': 'https://etosmtechnology.in/#organization',
       },
       inLanguage: 'en-US',
+      ...(searchActionTarget
+        ? {
+            potentialAction: {
+              '@type': 'SearchAction',
+              target: searchActionTarget,
+              'query-input': 'required name=search_term_string',
+            },
+          }
+        : {}),
     },
   ];
 
@@ -100,7 +110,7 @@ function buildSeoHeadHtml({
 
   const webPageNode = {
     '@type': pageType,
-    '@id': `${canonicalUrl}/#webpage`,
+    '@id': `${normalizedCanonical}/#webpage`,
     url: webpageUrl || canonicalUrl,
     name: collectionPageName,
     ...(datePublished ? { datePublished } : {}),
@@ -358,6 +368,33 @@ ${ogImageTags}
 }
 
 const ROUTE_SEO_CONFIGS = [
+  {
+    paths: ['/', '/home'],
+    outputDirs: [['home']],
+    head: buildSeoHeadHtml({
+      title: 'Electronic Components Online India | EToSM',
+      description:
+        'Find electronic components online in India at EToSM Technology. Explore power electronic components, battery packs, amplifiers and BMS solutions.',
+      keywords: 'Electronic Components Online India',
+      canonicalUrl: 'https://etosmtechnology.in/',
+      googleSiteVerification: 'pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY',
+      siteName: 'EToSM Technology',
+      ogType: 'website',
+      ogUpdatedTime: '2026-11-28T10:45:54+05:30',
+      twitterTitle: 'Electronic Components Online India | EToSM',
+      collectionPageName: 'Electronic Components Online India | EToSM',
+      pageType: 'WebPage',
+      organizationType: ['ElectronicsStore', 'Organization'],
+      openingHours: 'Mo-Sa 09:00-18:00',
+      searchActionTarget: 'https://etosmtechnology.in/?s={search_term_string}',
+      placeId: 'https://etosmtechnology.in/#place',
+      locationId: 'https://etosmtechnology.in/#place',
+      webpageUrl: 'https://etosmtechnology.in/',
+      primaryImageUrl: 'https://etosmtechnology.in/logo1.png',
+      datePublished: '2026-06-11T14:59:29+05:30',
+      dateModified: '2026-11-28T10:45:54+05:30',
+    }),
+  },
   {
     paths: ['/about'],
     outputDir: ['about'],
@@ -618,10 +655,44 @@ async function fetchDynamicProductHead(cleanPath) {
   }
 }
 
+function isConfiguredSeoPath(urlPath = '') {
+  const cleanPath = (urlPath.split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
+  return ROUTE_SEO_CONFIGS.some((cfg) => cfg.paths.includes(cleanPath));
+}
+
+function isUnconfiguredProductPath(urlPath = '') {
+  const cleanPath = (urlPath.split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
+  return cleanPath.startsWith('/product/') && !isConfiguredSeoPath(cleanPath);
+}
+
+function stripCustomProductHead(html) {
+  return html.replace(
+    /<head>[\s\S]*?<\/head>/i,
+    `<head></head>`
+  );
+}
+
+function moveDevScriptsOutOfHead(html) {
+  const headMatch = html.match(/<head>([\s\S]*?)<\/head>/i);
+  if (!headMatch) return html;
+  const scriptsInHead = headMatch[1].match(/<script[\s\S]*?<\/script>/gi) || [];
+  let result = html.replace(/<head>[\s\S]*?<\/head>/i, '<head></head>');
+  if (scriptsInHead.length > 0) {
+    result = result.replace(
+      /<script\s+type="module"\s+src="\/src\/index\.jsx"><\/script>/i,
+      `${scriptsInHead.join('\n  ')}\n  <script type="module" src="/src/index.jsx"></script>`
+    );
+  }
+  return result;
+}
+
 function injectRouteSeoHead(html, urlPath = '') {
   const cleanPath = (urlPath.split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
   const matched = ROUTE_SEO_CONFIGS.find((cfg) => cfg.paths.includes(cleanPath));
   if (!matched) {
+    if (cleanPath.startsWith('/product/')) {
+      return stripCustomProductHead(html);
+    }
     return html;
   }
   return applySeoReplacement(html, matched.head);
@@ -630,16 +701,29 @@ function injectRouteSeoHead(html, urlPath = '') {
 function routeSeoHeadPlugin() {
   return {
     name: 'etosm-route-seo-head',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!isUnconfiguredProductPath(req.originalUrl || req.url || '')) {
+          return next();
+        }
+        const origEnd = res.end.bind(res);
+        res.end = function (chunk, encoding, cb) {
+          const contentType = String(res.getHeader('content-type') || '');
+          if (chunk && contentType.includes('text/html')) {
+            const rawHtml = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+            const cleaned = moveDevScriptsOutOfHead(rawHtml);
+            res.setHeader('content-length', Buffer.byteLength(cleaned, 'utf8'));
+            return origEnd(cleaned, 'utf8', cb);
+          }
+          return origEnd(chunk, encoding, cb);
+        };
+        next();
+      });
+    },
     transformIndexHtml: {
       order: 'pre',
-      async handler(html, ctx) {
-        const cleanPath = ((ctx?.originalUrl || '').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
-        const matched = ROUTE_SEO_CONFIGS.find((cfg) => cfg.paths.includes(cleanPath));
-        if (matched) {
-          return applySeoReplacement(html, matched.head);
-        }
-        const dynamicHead = await fetchDynamicProductHead(cleanPath);
-        return dynamicHead ? applySeoReplacement(html, dynamicHead) : html;
+      handler(html, ctx) {
+        return injectRouteSeoHead(html, ctx?.originalUrl || '');
       },
     },
     closeBundle() {
@@ -668,6 +752,9 @@ function alignBuiltCssBeforeFaviconsPlugin() {
       order: 'post',
       handler(html, ctx) {
         if (ctx?.server) {
+          if (isUnconfiguredProductPath(ctx?.originalUrl || '')) {
+            return html;
+          }
           const devBlocks = [
             '  <link rel="stylesheet" href="/src/pages/CustomerService.css" />',
             '  <link rel="stylesheet" href="/src/index.css" />',
@@ -682,7 +769,7 @@ function alignBuiltCssBeforeFaviconsPlugin() {
           ].join('\n');
 
           return html.replace(
-            /\r?\n[ \t]*\r?\n([ \t]*(?:<!-- SEO_SCHEMA_START -->\r?\n[ \t]*)?<!-- Schema\.org Structured Data -->)/,
+            /\r?\n[ \t]*\r?\n([ \t]*(?:<!-- SEO_SCHEMA_START -->|<!-- Schema\.org Structured Data -->))/,
             `\n${devBlocks}\n\n$1`
           );
         }
@@ -701,7 +788,7 @@ function alignBuiltCssBeforeFaviconsPlugin() {
           .join('\n');
         const cssBlock = `  <!-- CSS -->\n${cssTags}\n\n`;
         return withoutCss.replace(
-          /([ \t]*(?:<!-- SEO_SCHEMA_START -->\r?\n[ \t]*)?<!-- Schema\.org Structured Data -->)/,
+          /([ \t]*(?:<!-- SEO_SCHEMA_START -->|<!-- Schema\.org Structured Data -->))/,
           `${cssBlock}$1`
         );
       },

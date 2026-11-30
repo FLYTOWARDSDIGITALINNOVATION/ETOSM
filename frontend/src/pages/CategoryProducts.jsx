@@ -228,21 +228,26 @@ const CategoryProducts = () => {
 
   // Dynamic SEO Meta Tags, Canonical URL & Structured Data (JSON-LD)
   useEffect(() => {
-    const metaTitle =
-      seoContent?.metaTitle ||
-      `${displayTitle || "Products"} | EToSM Technology`;
+    if (!seoContent?.metaTitle) {
+      removeSeoJsonLd();
+      document.title = `${displayTitle || "Products"} | EToSM Technology`;
+      return () => {
+        removeSeoJsonLd();
+      };
+    }
 
+    const metaTitle = seoContent.metaTitle;
     const metaDescription =
-      seoContent?.metaDescription ||
-      seoContent?.section1?.description ||
+      seoContent.metaDescription ||
+      seoContent.section1?.description ||
       `Explore high quality ${displayTitle || "electronics"} products, modules, and accessories at EToSM Technology.`;
 
     const canonicalHref =
-      seoContent?.canonicalUrl ||
+      seoContent.canonicalUrl ||
       `https://etosmtechnology.in/category/${canonicalSlug || targetCategoryParam}`;
 
     const twitterTitle =
-      seoContent?.twitterTitle ||
+      seoContent.twitterTitle ||
       `Category - ${displayTitle || "Products"}-ETOSM Technology`;
 
     applyPageSeoHead({
@@ -251,7 +256,7 @@ const CategoryProducts = () => {
       canonicalUrl: canonicalHref,
       twitterTitle,
       collectionPageName:
-        seoContent?.collectionPageName ||
+        seoContent.collectionPageName ||
         `${displayTitle || "Category"}-ETOSM Technology`,
     });
 

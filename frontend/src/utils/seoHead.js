@@ -299,10 +299,18 @@ function findProductSeoOverride(product, slugOrId) {
 export function applyProductSeoHead(product, slugOrId) {
   if (!product) return;
 
+  const override = findProductSeoOverride(product, slugOrId);
+  if (!override) {
+    removeSeoJsonLd();
+    document.title = product.name
+      ? `${product.name} | EToSM Technology`
+      : "EToSM Technology";
+    return;
+  }
+
   clearProductMetaTags();
 
-  const override = findProductSeoOverride(product, slugOrId);
-  const slug = override?.slug || getProductSlug(product) || slugOrId || product._id;
+  const slug = override.slug || getProductSlug(product) || slugOrId || product._id;
   const canonicalUrl = override?.canonicalUrl || `${ETOSM_ORIGIN}/product/${slug}`;
   const title = override?.title || `${product.name} | EToSM Technology`;
   const description =
@@ -528,6 +536,15 @@ export function removeSeoJsonLd() {
     existing.remove();
   }
   clearProductMetaTags();
-  document.querySelector('meta[property="og:updated_time"]')?.remove();
-  document.querySelector('meta[name="google-site-verification"]')?.remove();
+  [
+    'meta[name="description"]',
+    'meta[name="keywords"]',
+    'meta[name="robots"]',
+    'meta[name="google-site-verification"]',
+    'link[rel="canonical"]',
+    'meta[property^="og:"]',
+    'meta[name^="twitter:"]',
+  ].forEach((sel) => {
+    document.querySelectorAll(sel).forEach((el) => el.remove());
+  });
 }
