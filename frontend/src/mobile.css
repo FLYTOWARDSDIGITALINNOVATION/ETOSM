@@ -364,8 +364,12 @@
 /* ── AUTH PAGE ───────────────────────────────────────────── */
 @media (max-width: 768px) {
   .auth-container {
-    padding: 80px 16px 20px !important;
-    justify-content: flex-start !important;
+    padding: 72px 16px 24px !important;
+    justify-content: center !important;
+  }
+
+  .auth-container:not(:has(.back-btn-auth)) {
+    padding: 20px 16px !important;
   }
 
   .auth-content {

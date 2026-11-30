@@ -149,6 +149,23 @@
   overflow: hidden;
 }
 
+.auth-container > .auth-form-card {
+  flex: 0 0 auto;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 44px 40px;
+}
+
+.auth-container > .auth-form-card h2 {
+  font-size: 1.7rem;
+}
+
+@media (max-width: 480px) {
+  .auth-container > .auth-form-card {
+    padding: 30px 22px;
+  }
+}
+
 /* Tabs */
 .auth-tabs {
   display: flex;
@@ -215,13 +232,17 @@
 
 .input-wrapper input {
   width: 100%;
-  padding: 10px 45px;
+  padding: 10px 14px 10px 42px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   font-size: 0.95rem;
   outline: none;
   transition: all 0.2s;
+}
+
+.input-wrapper:has(.password-toggle) input {
+  padding-right: 45px;
 }
 
 .input-wrapper input:focus {

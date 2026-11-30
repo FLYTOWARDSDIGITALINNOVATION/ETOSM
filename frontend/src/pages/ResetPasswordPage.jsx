@@ -56,7 +56,7 @@ const ResetPasswordPage = () => {
 
   return (
     <div className="auth-container">
-      <div className="auth-form-card" style={{ maxWidth: '400px', margin: '0 auto', marginTop: '50px' }}>
+      <div className="auth-form-card">
         <h2 style={{ textAlign: 'center', marginBottom: '10px' }}>Set New Password</h2>
         <p className="form-subtitle" style={{ textAlign: 'center', marginBottom: '20px' }}>
           Please enter your new strong password below.

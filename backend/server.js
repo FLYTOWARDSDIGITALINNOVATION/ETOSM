@@ -13,17 +13,31 @@ const { OAuth2Client } = require("google-auth-library");
 const nodemailer = require("nodemailer");
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
-// Set up Nodemailer with Gmail (if credentials exist) or Ethereal for testing
+// Set up Nodemailer with custom SMTP, Gmail (App Password), or Ethereal for testing
 let transporter;
 if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS
-    }
-  });
-  console.log("Real Gmail service configured via App Password.");
+  if (process.env.SMTP_HOST) {
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: smtpPort,
+      secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : smtpPort === 465,
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+      }
+    });
+    console.log("Custom SMTP service configured.");
+  } else {
+    transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+      }
+    });
+    console.log("Real Gmail service configured via App Password.");
+  }
 } else {
   nodemailer.createTestAccount().then((account) => {
     transporter = nodemailer.createTransport({
@@ -335,6 +349,45 @@ function generateSlug(name) {
     .replace(/(^-|-$)+/g, "");
 }
 
+const PRODUCT_SLUG_REWRITES = {
+  "12v-lithium-ion-battery-reliable-rechargeable-power-for-ups-solar-cctv": "12v-6ah-lfp-battery",
+  "12v-6ah-battery-reliable-lifepo4-power-for-solar-backup-applications": "12v-6ah-lifepo4-battery",
+  "rechargeable-battery-3-7v-reliable-power-for-diy-electronics-portable-devices": "3.7v-2600mah-rechargeable-battery",
+  "3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics": "3.7v-2600mah-lithium-ion-rechargeable-battery",
+  "lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions": "12v-15ah-lfp-battery-pack-power-solutions",
+  "6v-rechargeable-battery-for-reliable-backup-portable-power": "6v-6000mah-rechargeable-battery",
+  "12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power": "12.8v-15mah-lfp-battery-pack-backup-power",
+  "rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications": "7.4v-2600mah-rechargeable-lithium-battery",
+  "32700-lifepo4-battery-3-2v-6000mah": "3.2v-6.0-lifepo4-battery",
+  "4s-2a-lithium-battery-active-balancer": "4s-2a-active-balancer-lifepo4",
+  "3-7v-5200mah-lithium-ion-battery-pack-for-reliable-portable-power": "3.7v-5200mah-lithium-ion-battery-pack",
+  "12-8v-18ah-lithium-battery-with-bms-for-reliable-power-solutions": "12.8v-18ah-lithium-battery-pack",
+  "12v-100ah-deep-cycle-lithium-battery-with-smart-bms-for-reliable-energy-storage": "12v-100ah-deep-cycle-lithium-battery",
+  "lithium-cell-holder-33140-battery": "33140-cell-holder-lithium-battery",
+  "lithium-cell-holder-32650-battery": "32650-cell-holder-lithium-battery",
+  "etosm-3-7v-1200mah-lithium-ion-rechargeable-battery-with-built-in-bms-jst-xh-2-54mm-2-pin-connector": "3.7v-1200mah-lithium-ion-rechargeable-battery",
+  "3-2v-6000mah-lifepo4-rechargeable-battery-with-jst-xh-2-54mm-connector": "3-2v-6000mah-lifepo4-rechargeable-battery",
+};
+
+function resolveProductBaseSlug(name, specifications = [], currentSlug = "") {
+  if (PRODUCT_SLUG_REWRITES[currentSlug]) {
+    return PRODUCT_SLUG_REWRITES[currentSlug];
+  }
+  const hasLfpModel =
+    Array.isArray(specifications) &&
+    specifications.some((s) =>
+      String(s?.value || "").toUpperCase().includes("ET-LFP-1286S-ABS")
+    );
+  const generated = generateSlug(name || "");
+  if (PRODUCT_SLUG_REWRITES[generated]) {
+    return PRODUCT_SLUG_REWRITES[generated];
+  }
+  if (hasLfpModel || currentSlug === "12v-6ah-lfp-battery") {
+    return "12v-6ah-lfp-battery";
+  }
+  return generated;
+}
+
 function escapeRegex(string) {
   return string ? string.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&') : '';
 }
@@ -380,8 +433,10 @@ productSchema.index({ discountPercent: 1, discountStart: 1, discountEnd: 1 });
 productSchema.index({ productId: 1 });
 
 productSchema.pre("save", async function () {
-  if (this.isModified("name") || !this.slug) {
-    let baseSlug = generateSlug(this.name || "");
+  const canonicalSlug = resolveProductBaseSlug(this.name, this.specifications, this.slug);
+  const isCustomRewrite = Object.values(PRODUCT_SLUG_REWRITES).includes(canonicalSlug);
+  if (this.isModified("name") || !this.slug || (isCustomRewrite && this.slug !== canonicalSlug)) {
+    let baseSlug = canonicalSlug;
     let slug = baseSlug;
     let counter = 1;
     while (await mongoose.models.Product.findOne({ slug, _id: { $ne: this._id } })) {
@@ -404,12 +459,21 @@ const Product = mongoose.model("Product", productSchema);
 async function migrateSlugs() {
   try {
     const ProductModel = mongoose.model("Product");
-    const products = await ProductModel.find({ $or: [{ slug: { $exists: false } }, { slug: "" }, { slug: null }] });
+    const legacySlugs = Object.keys(PRODUCT_SLUG_REWRITES);
+    const products = await ProductModel.find({
+      $or: [
+        { slug: { $exists: false } },
+        { slug: "" },
+        { slug: null },
+        { slug: { $in: legacySlugs } },
+        { "specifications.value": { $regex: /ET-LFP-1286S-ABS/i }, slug: { $ne: "12v-6ah-lfp-battery" } },
+      ],
+    });
     for (let product of products) {
-      let baseSlug = generateSlug(product.name || "");
+      let baseSlug = resolveProductBaseSlug(product.name, product.specifications, product.slug);
       let slug = baseSlug;
       let counter = 1;
-      while (await ProductModel.findOne({ slug })) {
+      while (await ProductModel.findOne({ slug, _id: { $ne: product._id } })) {
         slug = `${baseSlug}-${counter++}`;
       }
       product.slug = slug;
@@ -1223,12 +1287,28 @@ app.delete("/admin/support/:id", verifyAdmin, async (req, res) => {
 // (Moved app.listen to the end)
 
 
+function findUserByEmail(email) {
+  const cleanEmail = String(email || "").trim();
+  if (!cleanEmail) return Promise.resolve(null);
+  return User.findOne({
+    email: { $regex: new RegExp(`^${escapeRegex(cleanEmail)}$`, "i") },
+  });
+}
+
 // SIGNUP
 app.post("/signup", async (req, res) => {
   try {
     const { name, email, password } = req.body;
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return res.status(400).json({ message: "Email and password are required" });
+    }
+    const existingUser = await findUserByEmail(cleanEmail);
+    if (existingUser) {
+      return res.status(400).json({ message: "Email already exists" });
+    }
     const hashed = await bcrypt.hash(password, 10);
-    await User.create({ name, email, password: hashed });
+    await User.create({ name: String(name || "").trim(), email: cleanEmail, password: hashed });
     res.json({ message: "Signup successful" });
   } catch (err) {
     if (err.code === 11000) {
@@ -1243,7 +1323,7 @@ app.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email });
+    const user = await findUserByEmail(email);
     if (!user) return res.status(401).json({ message: "Invalid credentials" });
 
     const isMatch = await bcrypt.compare(password, user.password);
@@ -1272,31 +1352,38 @@ app.post("/login", async (req, res) => {
 // FORGOT PASSWORD
 app.post("/forgot-password", async (req, res) => {
   try {
-    const { email } = req.body;
-    const user = await User.findOne({ email });
+    const cleanEmail = String(req.body.email || "").trim();
+    const user = await findUserByEmail(cleanEmail);
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(200).json({
+        ok: false,
+        message: "No account found for this email. Please sign up first.",
+      });
     }
 
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET || "SECRET_KEY", { expiresIn: "15m" });
-    const resetLink = `http://localhost:3000/reset-password?token=${token}`;
+    const appOrigin = req.headers.origin || "http://localhost:3000";
+    const resetLink = `${appOrigin}/reset-password?token=${token}`;
 
     if (transporter) {
+      const fromEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@etosmtechnology.in";
+      const replyToEmail = process.env.SUPPORT_EMAIL || "support@etosmtechnology.in";
       const info = await transporter.sendMail({
-        from: `"ETOSM Support" <${process.env.EMAIL_USER || "support@etosm.com"}>`,
-        to: email,
+        from: `"ETOSM Support" <${fromEmail}>`,
+        replyTo: replyToEmail,
+        to: user.email,
         subject: "Password Reset Request",
         text: `You requested a password reset. Click the link to reset your password: ${resetLink}`,
         html: `<p>You requested a password reset.</p><p><a href="${resetLink}">Click here to reset your password</a></p>`
       });
       if (process.env.EMAIL_USER && !process.env.EMAIL_USER.includes('your_email_address_here')) {
-        console.log("Password reset email actually sent to: %s", email);
+        console.log("Password reset email actually sent to: %s", user.email);
       } else {
         console.log("Password reset email sent (Test Mode): %s", nodemailer.getTestMessageUrl(info));
       }
       res.json({ message: "Password reset link sent to your email." });
     } else {
-      console.log(`Fallback: Password reset link for ${email}: ${resetLink}`);
+      console.log(`Fallback: Password reset link for ${user.email}: ${resetLink}`);
       res.json({ message: "Password reset link logged to server console." });
     }
   } catch (err) {
@@ -1336,10 +1423,14 @@ app.post("/google-login-custom", async (req, res) => {
       return res.status(400).json({ message: "Email is required" });
     }
 
-    let user = await User.findOne({ email });
+    let user = await findUserByEmail(email);
     if (!user) {
       // Create user if they don't exist
-      user = await User.create({ name, email, password: "" });
+      user = await User.create({
+        name: String(name || "").trim(),
+        email: String(email).trim().toLowerCase(),
+        password: "",
+      });
     }
 
     const jwtToken = jwt.sign(
@@ -1367,7 +1458,7 @@ app.post("/google-login-custom", async (req, res) => {
 app.post("/user/address", async (req, res) => {
   try {
     const { email, label, address } = req.body;
-    const user = await User.findOne({ email });
+    const user = await findUserByEmail(email);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     user.addresses.push({ label, address, isDefault: false });
@@ -2250,21 +2341,24 @@ app.put(
         updateData.productId = String(req.body.productId).trim();
       }
 
-      if (req.body.name) {
-        let baseSlug = generateSlug(req.body.name);
-        let slug = baseSlug;
-        let counter = 1;
-        while (await Product.findOne({ slug, _id: { $ne: req.params.id } })) {
-          slug = `${baseSlug}-${counter++}`;
-        }
-        updateData.slug = slug;
-      }
-
       if (req.body.specifications) {
         try {
           updateData.specifications = JSON.parse(req.body.specifications);
         } catch (e) {
           updateData.specifications = req.body.specifications;
+        }
+      }
+
+      if (req.body.name || updateData.specifications) {
+        const specsForSlug = updateData.specifications;
+        let baseSlug = resolveProductBaseSlug(req.body.name || "", specsForSlug);
+        if (baseSlug) {
+          let slug = baseSlug;
+          let counter = 1;
+          while (await Product.findOne({ slug, _id: { $ne: req.params.id } })) {
+            slug = `${baseSlug}-${counter++}`;
+          }
+          updateData.slug = slug;
         }
       }
 
@@ -5506,7 +5600,22 @@ app.get("/products/:idOrSlug", async (req, res) => {
     } else {
       query = { slug: idOrSlug };
     }
-    const product = await Product.findOne(query);
+    let product = await Product.findOne(query);
+    // Support canonical SEO URL aliases for renamed product slugs.
+    if (!product && !mongoose.Types.ObjectId.isValid(idOrSlug)) {
+      const legacyMatches = Object.entries(PRODUCT_SLUG_REWRITES)
+        .filter(([, target]) => target === idOrSlug)
+        .map(([legacy]) => legacy);
+      if (legacyMatches.length > 0 || idOrSlug === "12v-6ah-lfp-battery") {
+        const orClauses = legacyMatches.map((legacy) => ({ slug: legacy }));
+        if (idOrSlug === "12v-6ah-lfp-battery") {
+          orClauses.push({ "specifications.value": { $regex: /ET-LFP-1286S-ABS/i } });
+        }
+        if (orClauses.length > 0) {
+          product = await Product.findOne({ $or: orClauses });
+        }
+      }
+    }
     if (!product) return res.status(404).json({ message: "Product not found" });
     res.json(product);
   } catch (err) {

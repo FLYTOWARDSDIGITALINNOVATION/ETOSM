@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import API_BASE_URL from "../apiConfig";
 import { categoryToSlug } from "../utils/categorySlug";
 import { cacheGet, cacheSet } from "../utils/dataCache";
+import "./Footer.css";
 
 const DEFAULT_FOOTER_CATEGORIES = [
   { _id: "battery-packs", name: "Battery Packs" },

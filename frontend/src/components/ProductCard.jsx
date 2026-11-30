@@ -4,6 +4,7 @@ import { FaHeart, FaEye, FaShoppingCart, FaStar, FaRegStar } from "react-icons/f
 import { useNavigate, useLocation } from "react-router-dom";
 import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
+import { getProductSlug } from "../utils/seoHead";
 import "../styles/ProductCard.css";
 
 const ProductCard = ({ product, variant, index = 0 }) => {
@@ -76,7 +77,7 @@ const ProductCard = ({ product, variant, index = 0 }) => {
     return (
       <div 
         className="cat-product-card" 
-        onClick={() => navigate(`/product/${product.slug || product._id}`)}
+        onClick={() => navigate(`/product/${getProductSlug(product)}`)}
       >
         {/* Top-Left Category Badge (Best Seller, New, Popular, Featured) */}
         {badgeInfo && (
@@ -168,7 +169,7 @@ const ProductCard = ({ product, variant, index = 0 }) => {
         <img 
           src={product.image ? `${API_BASE_URL}${product.image}` : "https://via.placeholder.com/300x300?text=No+Image"}
           alt={product.name} 
-          onClick={() => navigate(`/product/${product.slug || product._id}`)}
+          onClick={() => navigate(`/product/${getProductSlug(product)}`)}
           style={{ cursor: 'pointer' }}
           onError={(e) => { e.target.onerror = null; e.target.src = "https://via.placeholder.com/300x300?text=No+Image"; }}
         />
@@ -177,7 +178,7 @@ const ProductCard = ({ product, variant, index = 0 }) => {
         {showWishAdded && <div className="added-toast">Added to wishlist</div>}
 
         <div className="overlay-actions">
-          <button className="quick-view-btn" onClick={() => navigate(`/product/${product.slug || product._id}`)}>
+          <button className="quick-view-btn" onClick={() => navigate(`/product/${getProductSlug(product)}`)}>
             <FaEye /> Quick View
           </button>
         </div>
@@ -186,7 +187,7 @@ const ProductCard = ({ product, variant, index = 0 }) => {
       <div className="card-info">
         <h4 
           className="product-title"
-          onClick={() => navigate(`/product/${product.slug || product._id}`)}
+          onClick={() => navigate(`/product/${getProductSlug(product)}`)}
           style={{ cursor: 'pointer' }}
         >
           {product.name}

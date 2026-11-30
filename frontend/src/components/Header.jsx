@@ -8,6 +8,7 @@ import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
 import { categoryToSlug } from "../utils/categorySlug";
 import { cacheGet, cacheSet } from "../utils/dataCache";
+import { getProductSlug } from "../utils/seoHead";
 
 const Header = ({ onSearch }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -322,7 +323,7 @@ const Header = ({ onSearch }) => {
                         onClick={() => {
                           setIsDropdownVisible(false);
                           setLocalSearch("");
-                          navigate(`/product/${prod.slug || prod._id}`);
+                          navigate(`/product/${getProductSlug(prod)}`);
                         }}
                         style={{
                           display: 'flex',

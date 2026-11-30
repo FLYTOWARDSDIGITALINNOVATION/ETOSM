@@ -3,6 +3,7 @@ import React from "react";
 import { FaCheck, FaShoppingCart } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
+import { getProductSlug } from "../utils/seoHead";
 import "./CategoryCard.css";
 
 const CategoryCard = ({ product }) => {
@@ -53,7 +54,7 @@ const CategoryCard = ({ product }) => {
 
                 <button
                     className="view-more-btn"
-                    onClick={() => navigate(`/product/${product.slug || product._id}`)}
+                    onClick={() => navigate(`/product/${getProductSlug(product)}`)}
                 >
                     View More
                 </button>

@@ -17,7 +17,6 @@ const AdminShippingSettings = () => {
   const [settings, setSettings] = useState(() => {
     const local = getSavedShippingSettings();
     return {
-      expressShippingPrice: local?.expressShippingPrice ?? 190,
       standardShippingPrice: local?.standardShippingPrice ?? 80,
     };
   });
@@ -36,7 +35,6 @@ const AdminShippingSettings = () => {
       const local = getSavedShippingSettings() || {};
       if (data) {
         const merged = {
-          expressShippingPrice: data.expressShippingPrice ?? local.expressShippingPrice ?? 190,
           standardShippingPrice: data.standardShippingPrice ?? local.standardShippingPrice ?? 80,
         };
         setSettings(merged);
@@ -64,7 +62,6 @@ const AdminShippingSettings = () => {
 
     const payload = {
       standardShippingPrice: parseFloat(settings.standardShippingPrice) || 0,
-      expressShippingPrice: parseFloat(settings.expressShippingPrice) || 0,
     };
 
     localStorage.setItem("etosm_shipping_settings", JSON.stringify(payload));
@@ -85,7 +82,6 @@ const AdminShippingSettings = () => {
         if (savedData) {
           const finalMerged = {
             standardShippingPrice: savedData.standardShippingPrice ?? payload.standardShippingPrice,
-            expressShippingPrice: savedData.expressShippingPrice ?? payload.expressShippingPrice,
           };
           setSettings(finalMerged);
           localStorage.setItem("etosm_shipping_settings", JSON.stringify(finalMerged));
@@ -132,18 +128,6 @@ const AdminShippingSettings = () => {
                 step="0.01"
                 name="standardShippingPrice"
                 value={settings.standardShippingPrice}
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Express Shipping Price (₹)</label>
-              <input
-                type="number"
-                step="0.01"
-                name="expressShippingPrice"
-                value={settings.expressShippingPrice}
                 onChange={handleChange}
                 required
               />

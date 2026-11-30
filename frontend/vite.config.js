@@ -163,6 +163,200 @@ function buildSeoHeadHtml({
   return { metaHtml, schemaHtml };
 }
 
+function escapeHtmlAttr(value = '') {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildProductSeoHeadHtml({
+  title,
+  description,
+  canonicalUrl,
+  siteName = 'ETOSM Technology',
+  ogUpdatedTime = '',
+  images = [],
+  imageAlt,
+  price,
+  priceFormatted,
+  availabilityMeta = 'instock',
+  schemaAvailability = 'https://schema.org/InStock',
+  schemaName,
+  category = 'Electronic Components',
+  datePublished = '',
+  dateModified = '',
+}) {
+  const safeImages =
+    images.length > 0 ? images : ['https://etosmtechnology.in/logo1.png'];
+  const primaryImage = safeImages[0];
+  const primaryImageId = `${canonicalUrl}/#primaryImage`;
+  const webpageId = `${canonicalUrl}/#webpage`;
+
+  const ogImageTags = safeImages
+    .map(
+      (imgUrl) => `  <meta property="og:image" content="${escapeHtmlAttr(imgUrl)}" />
+  <meta property="og:image:secure_url" content="${escapeHtmlAttr(imgUrl)}" />
+  <meta property="og:image:width" content="" />
+  <meta property="og:image:height" content="" />
+  <meta property="og:image:alt" content="${escapeHtmlAttr(imageAlt || title)}" />
+  <meta property="og:image:type" content="${imgUrl.toLowerCase().endsWith('.jpg') || imgUrl.toLowerCase().endsWith('.jpeg') ? 'image/jpeg' : imgUrl.toLowerCase().endsWith('.webp') ? 'image/webp' : 'image/png'}" />`
+    )
+    .join('\n');
+
+  const ogUpdatedTag = ogUpdatedTime
+    ? `\n  <meta property="og:updated_time" content="${escapeHtmlAttr(ogUpdatedTime)}" />`
+    : '';
+
+  const metaHtml = `<!-- Primary SEO Meta Tags -->
+  <title>${escapeHtmlAttr(title)}</title>
+  <meta name="description" content="${escapeHtmlAttr(description)}" />
+  <meta name="robots" content="follow, index, max-snippet:-1, max-video-preview:-1, max-image-preview:large" />
+  <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+
+  <!-- Open Graph / Facebook -->
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:type" content="product" />
+  <meta property="og:title" content="${escapeHtmlAttr(title)}" />
+  <meta property="og:description" content="${escapeHtmlAttr(description)}" />
+  <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />
+  <meta property="og:site_name" content="${escapeHtmlAttr(siteName)}" />${ogUpdatedTag}
+${ogImageTags}
+  <meta property="product:price:amount" content="${escapeHtmlAttr(price)}" />
+  <meta property="product:price:currency" content="INR" />
+  <meta property="product:availability" content="${escapeHtmlAttr(availabilityMeta)}" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
+  <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
+  <meta name="twitter:image" content="${escapeHtmlAttr(primaryImage)}" />`;
+
+  const schemaData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Place',
+        '@id': 'https://etosmtechnology.in/#place',
+        hasMap: ETOSM_MAP_URL,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: '2/167, Merkukadu',
+          addressLocality: 'Ramapuram',
+          addressRegion: 'Tiruchengodu, Namakkal, TamilNadu',
+          postalCode: '637202',
+          addressCountry: 'IN',
+        },
+      },
+      {
+        '@type': ['ElectronicsStore', 'Organization'],
+        '@id': 'https://etosmtechnology.in/#organization',
+        name: 'ETOSM Technology',
+        url: 'https://etosmtechnology.in',
+        email: 'support@etosmtechnology.in',
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: '2/167, Merkukadu',
+          addressLocality: 'Ramapuram',
+          addressRegion: 'Tiruchengodu, Namakkal, TamilNadu',
+          postalCode: '637202',
+          addressCountry: 'IN',
+        },
+        logo: {
+          '@type': 'ImageObject',
+          url: 'https://etosmtechnology.in/logo1.png',
+        },
+        priceRange: '$$$$',
+        openingHours: [
+          'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday 09:00-18:00',
+        ],
+        location: {
+          '@id': 'https://etosmtechnology.in/#place',
+        },
+        image: {
+          '@type': 'ImageObject',
+          url: 'https://etosmtechnology.in/logo1.png',
+        },
+        telephone: '+91-8807080216',
+      },
+      {
+        '@type': 'WebSite',
+        '@id': 'https://etosmtechnology.in/#website',
+        url: 'https://etosmtechnology.in',
+        name: 'ETOSM Technology',
+        publisher: {
+          '@id': 'https://etosmtechnology.in/#organization',
+        },
+        inLanguage: 'en-US',
+      },
+      {
+        '@type': 'ImageObject',
+        '@id': primaryImageId,
+        url: primaryImage,
+        width: '',
+        height: '',
+      },
+      {
+        '@type': 'ItemPage',
+        '@id': webpageId,
+        url: canonicalUrl,
+        name: schemaName || title,
+        ...(datePublished ? { datePublished } : {}),
+        ...(dateModified ? { dateModified } : {}),
+        isPartOf: {
+          '@id': 'https://etosmtechnology.in/#website',
+        },
+        primaryImageOfPage: {
+          '@id': primaryImageId,
+        },
+        inLanguage: 'en-US',
+      },
+      {
+        '@type': 'Product',
+        name: schemaName || title,
+        description,
+        ...(datePublished ? { releaseDate: datePublished } : {}),
+        category,
+        mainEntityOfPage: {
+          '@id': webpageId,
+        },
+        offers: {
+          '@type': 'Offer',
+          price: priceFormatted || `${Number(price || 0).toFixed(2)}`,
+          priceCurrency: 'INR',
+          availability: schemaAvailability,
+          itemCondition: 'NewCondition',
+          url: canonicalUrl,
+          seller: {
+            '@type': 'Organization',
+            '@id': 'https://etosmtechnology.in/',
+            name: 'ETOSM Technology',
+            url: 'https://etosmtechnology.in',
+            logo: 'https://etosmtechnology.in/logo1.png',
+          },
+          priceSpecification: {
+            price: String(price),
+            priceCurrency: 'INR',
+            valueAddedTaxIncluded: 'false',
+          },
+        },
+        '@id': `${canonicalUrl}#richSnippet`,
+        image: {
+          '@id': primaryImageId,
+        },
+      },
+    ],
+  };
+
+  const schemaHtml = `<!-- Schema.org Structured Data -->
+  <script id="category-schema-jsonld" type="application/ld+json">
+  ${JSON.stringify(schemaData, null, 2).split('\n').join('\n  ')}
+  </script>`;
+
+  return { metaHtml, schemaHtml };
+}
+
 const ROUTE_SEO_CONFIGS = [
   {
     paths: ['/about'],
@@ -307,7 +501,122 @@ const ROUTE_SEO_CONFIGS = [
       collectionPageName: 'Battery Accessories - ETOSM Technology',
     }),
   },
+  {
+    paths: ['/product/12v-6ah-lfp-battery'],
+    outputDirs: [['product', '12v-6ah-lfp-battery']],
+    head: buildProductSeoHeadHtml({
+      title: '12V 6Ah LFP Battery | EToSM Technology',
+      description:
+        'Buy a 12V 6Ah LFP battery for your power needs. Explore a compact lithium iron phosphate battery for backup power and various electrical applications.',
+      canonicalUrl: 'https://etosmtechnology.in/product/12v-6ah-lfp-battery',
+      siteName: 'ETOSM Technology',
+      ogUpdatedTime: '2026-11-30T11:21:11+05:30',
+      images: [
+        'https://etosmtechnology.in/api/uploads/1781889934077.png',
+        'https://etosmtechnology.in/api/uploads/1781889934575.png',
+        'https://etosmtechnology.in/api/uploads/1781889934876.png',
+        'https://etosmtechnology.in/api/uploads/1781889934981.png',
+        'https://etosmtechnology.in/api/uploads/1781889935281.png',
+      ],
+      imageAlt: '12V 6ah lfp battery- Reliable Rechargeable Power for UPS, Solar & CCTV',
+      price: '1439',
+      priceFormatted: '1439.00',
+      availabilityMeta: 'instock',
+      schemaAvailability: 'https://schema.org/InStock',
+      schemaName: '12V 6ah lfp battery-– Reliable Rechargeable Power for UPS, Solar & CCTV',
+      category: 'Battery Pack',
+      datePublished: '2026-11-30T11:21:11+05:30',
+      dateModified: '2026-11-30T11:21:11+05:30',
+    }),
+  },
 ];
+
+function applySeoReplacement(html, head) {
+  return html
+    .replace(
+      /<!-- SEO_META_START -->[\s\S]*?<!-- SEO_META_END -->/,
+      () => head.metaHtml
+    )
+    .replace(
+      /<!-- SEO_SCHEMA_START -->[\s\S]*?<!-- SEO_SCHEMA_END -->/,
+      () => head.schemaHtml
+    );
+}
+
+async function fetchDynamicProductHead(cleanPath) {
+  const match = cleanPath.match(/^\/product\/([^/]+)$/);
+  if (!match) return null;
+  const slugOrId = decodeURIComponent(match[1]);
+  try {
+    const res = await fetch(`http://localhost:5000/products/${encodeURIComponent(slugOrId)}`, {
+      signal: AbortSignal.timeout(800),
+    });
+    if (!res.ok) return null;
+    const product = await res.json();
+    if (!product?.name) return null;
+
+    const toPublicImage = (img) => {
+      if (!img || typeof img !== 'string') return '';
+      if (img.startsWith('http://') || img.startsWith('https://')) {
+        return img.replace('http://localhost:5000', 'https://etosmtechnology.in/api');
+      }
+      const norm = img.startsWith('/') ? img : `/${img}`;
+      return norm.startsWith('/api/')
+        ? `https://etosmtechnology.in${norm}`
+        : `https://etosmtechnology.in/api${norm}`;
+    };
+
+    const images = Array.from(
+      new Set([
+        ...(Array.isArray(product.images) ? product.images : []),
+        ...(product.image ? [product.image] : []),
+      ].map(toPublicImage).filter(Boolean))
+    );
+
+    const rawPrice = Number(product.price || 0);
+    const priceStr = Number.isInteger(rawPrice) ? String(rawPrice) : rawPrice.toFixed(2);
+    const inStock = Number(product.stock ?? 0) > 0;
+    const rawSlug = product.slug || slugOrId;
+    const slugRewrites = {
+      '12v-lithium-ion-battery-reliable-rechargeable-power-for-ups-solar-cctv': '12v-6ah-lfp-battery',
+      '12v-6ah-battery-reliable-lifepo4-power-for-solar-backup-applications': '12v-6ah-lifepo4-battery',
+      'rechargeable-battery-3-7v-reliable-power-for-diy-electronics-portable-devices': '3.7v-2600mah-rechargeable-battery',
+      '3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics': '3.7v-2600mah-lithium-ion-rechargeable-battery',
+      'lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions': '12v-15ah-lfp-battery-pack-power-solutions',
+      '6v-rechargeable-battery-for-reliable-backup-portable-power': '6v-6000mah-rechargeable-battery',
+      '12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power': '12.8v-15mah-lfp-battery-pack-backup-power',
+      'rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications': '7.4v-2600mah-rechargeable-lithium-battery',
+      '32700-lifepo4-battery-3-2v-6000mah': '3.2v-6.0-lifepo4-battery',
+      '4s-2a-lithium-battery-active-balancer': '4s-2a-active-balancer-lifepo4',
+      '3-7v-5200mah-lithium-ion-battery-pack-for-reliable-portable-power': '3.7v-5200mah-lithium-ion-battery-pack',
+      '12-8v-18ah-lithium-battery-with-bms-for-reliable-power-solutions': '12.8v-18ah-lithium-battery-pack',
+      '12v-100ah-deep-cycle-lithium-battery-with-smart-bms-for-reliable-energy-storage': '12v-100ah-deep-cycle-lithium-battery',
+      'lithium-cell-holder-33140-battery': '33140-cell-holder-lithium-battery',
+      'lithium-cell-holder-32650-battery': '32650-cell-holder-lithium-battery',
+      'etosm-3-7v-1200mah-lithium-ion-rechargeable-battery-with-built-in-bms-jst-xh-2-54mm-2-pin-connector': '3.7v-1200mah-lithium-ion-rechargeable-battery',
+      '3-2v-6000mah-lifepo4-rechargeable-battery-with-jst-xh-2-54mm-connector': '3-2v-6000mah-lifepo4-rechargeable-battery',
+    };
+    const slug = slugRewrites[rawSlug] || rawSlug;
+
+    return buildProductSeoHeadHtml({
+      title: `${product.name} | EToSM Technology`,
+      description: product.description
+        ? String(product.description).replace(/\s+/g, ' ').trim().slice(0, 160)
+        : `Buy ${product.name} online in India from EToSM Technology.`,
+      canonicalUrl: `https://etosmtechnology.in/product/${slug}`,
+      images,
+      imageAlt: product.name,
+      price: priceStr,
+      priceFormatted: rawPrice.toFixed(2),
+      availabilityMeta: inStock ? 'instock' : 'outofstock',
+      schemaAvailability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      schemaName: product.name,
+      category: product.category || 'Electronic Components',
+    });
+  } catch {
+    return null;
+  }
+}
 
 function injectRouteSeoHead(html, urlPath = '') {
   const cleanPath = (urlPath.split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
@@ -315,15 +624,7 @@ function injectRouteSeoHead(html, urlPath = '') {
   if (!matched) {
     return html;
   }
-  return html
-    .replace(
-      /<!-- SEO_META_START -->[\s\S]*?<!-- SEO_META_END -->/,
-      () => matched.head.metaHtml
-    )
-    .replace(
-      /<!-- SEO_SCHEMA_START -->[\s\S]*?<!-- SEO_SCHEMA_END -->/,
-      () => matched.head.schemaHtml
-    );
+  return applySeoReplacement(html, matched.head);
 }
 
 function routeSeoHeadPlugin() {
@@ -331,8 +632,14 @@ function routeSeoHeadPlugin() {
     name: 'etosm-route-seo-head',
     transformIndexHtml: {
       order: 'pre',
-      handler(html, ctx) {
-        return injectRouteSeoHead(html, ctx?.originalUrl || '');
+      async handler(html, ctx) {
+        const cleanPath = ((ctx?.originalUrl || '').split('?')[0].replace(/\/+$/, '') || '/').toLowerCase();
+        const matched = ROUTE_SEO_CONFIGS.find((cfg) => cfg.paths.includes(cleanPath));
+        if (matched) {
+          return applySeoReplacement(html, matched.head);
+        }
+        const dynamicHead = await fetchDynamicProductHead(cleanPath);
+        return dynamicHead ? applySeoReplacement(html, dynamicHead) : html;
       },
     },
     closeBundle() {
@@ -343,9 +650,12 @@ function routeSeoHeadPlugin() {
       const builtHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
       for (const cfg of ROUTE_SEO_CONFIGS) {
         const routeHtml = injectRouteSeoHead(builtHtml, cfg.paths[0]);
-        const targetDir = path.join(buildDir, ...cfg.outputDir);
-        fs.mkdirSync(targetDir, { recursive: true });
-        fs.writeFileSync(path.join(targetDir, 'index.html'), routeHtml, 'utf-8');
+        const dirs = cfg.outputDirs || [cfg.outputDir];
+        for (const segments of dirs) {
+          const targetDir = path.join(buildDir, ...segments);
+          fs.mkdirSync(targetDir, { recursive: true });
+          fs.writeFileSync(path.join(targetDir, 'index.html'), routeHtml, 'utf-8');
+        }
       }
     },
   };
@@ -356,20 +666,43 @@ function alignBuiltCssBeforeFaviconsPlugin() {
     name: 'etosm-align-built-css',
     transformIndexHtml: {
       order: 'post',
-      handler(html) {
+      handler(html, ctx) {
+        if (ctx?.server) {
+          const devBlocks = [
+            '  <link rel="stylesheet" href="/src/pages/CustomerService.css" />',
+            '  <link rel="stylesheet" href="/src/index.css" />',
+            '',
+            '  <!-- CSS -->',
+            '  <link rel="stylesheet" href="/src/components/Header.css" />',
+            '  <link rel="stylesheet" href="/src/ShopHub.css" />',
+            '  <link rel="stylesheet" href="/src/components/Hero.css" />',
+            '  <link rel="stylesheet" href="/src/components/Categories.css" />',
+            '  <link rel="stylesheet" href="/src/components/CollectionGrid.css" />',
+            '  <link rel="stylesheet" href="/src/components/Footer.css" />',
+          ].join('\n');
+
+          return html.replace(
+            /\r?\n[ \t]*\r?\n([ \t]*(?:<!-- SEO_SCHEMA_START -->\r?\n[ \t]*)?<!-- Schema\.org Structured Data -->)/,
+            `\n${devBlocks}\n\n$1`
+          );
+        }
+
         const cssLinks = [];
         const withoutCss = html.replace(
-          /[ \t]*<link rel="stylesheet" crossorigin href="\/assets\/[^"]+\.css">\r?\n?/g,
-          (match) => {
-            cssLinks.push(match.trim());
+          /[ \t]*<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">\r?\n?/g,
+          (match, href) => {
+            cssLinks.push(href);
             return '';
           }
         );
         if (cssLinks.length === 0) return html;
-        const cssBlock = `  <!-- CSS -->\n  ${cssLinks.join('\n  ')}\n\n`;
+        const cssTags = cssLinks
+          .map((href) => `  <link rel="stylesheet" crossorigin href="${href}" />`)
+          .join('\n');
+        const cssBlock = `  <!-- CSS -->\n${cssTags}\n\n`;
         return withoutCss.replace(
-          '  <!-- Favicons for All Browsers',
-          `${cssBlock}  <!-- Favicons for All Browsers`
+          /([ \t]*(?:<!-- SEO_SCHEMA_START -->\r?\n[ \t]*)?<!-- Schema\.org Structured Data -->)/,
+          `${cssBlock}$1`
         );
       },
     },

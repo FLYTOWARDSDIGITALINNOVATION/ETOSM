@@ -9,6 +9,12 @@ import { MdSecurity, MdAir, MdCompress, MdLocalLaundryService, MdCheckCircle } f
 import { jsPDF } from "jspdf";
 
 import { useCart } from "../context/CartContext";
+import {
+  applyProductSeoHead,
+  getProductSlug,
+  PRODUCT_SLUG_REWRITES,
+  removeSeoJsonLd,
+} from "../utils/seoHead";
 import "./ProductDetailPage.css";
 
 // ── Smart Description Renderer ──────────────────────────────────────────────
@@ -153,8 +159,12 @@ const ProductDetailPage = () => {
   const getInitialProduct = () => {
     return (
       cacheGet(`product_detail_${id}`) ||
-      cacheGet("all_products_catalog")?.find((p) => p._id === id || p.slug === id) ||
-      cacheGet("home_all_products")?.find((p) => p._id === id || p.slug === id) ||
+      cacheGet("all_products_catalog")?.find(
+        (p) => p._id === id || p.slug === id || getProductSlug(p) === id
+      ) ||
+      cacheGet("home_all_products")?.find(
+        (p) => p._id === id || p.slug === id || getProductSlug(p) === id
+      ) ||
       null
     );
   };
@@ -192,6 +202,11 @@ const ProductDetailPage = () => {
 
   // Fetch product from API
   useEffect(() => {
+    if (PRODUCT_SLUG_REWRITES[id]) {
+      navigate(`/product/${PRODUCT_SLUG_REWRITES[id]}`, { replace: true });
+      return;
+    }
+
     if (!getInitialProduct()) setLoading(true);
     setActiveImageIndex(0);
     if (galleryTrackRef.current) {
@@ -234,6 +249,13 @@ const ProductDetailPage = () => {
       fetchReviews(product._id);
     }
   }, [product]);
+
+  useEffect(() => {
+    if (product) {
+      applyProductSeoHead(product, id);
+    }
+    return () => removeSeoJsonLd();
+  }, [product, id]);
 
   const fetchReviews = async (productId) => {
     try {

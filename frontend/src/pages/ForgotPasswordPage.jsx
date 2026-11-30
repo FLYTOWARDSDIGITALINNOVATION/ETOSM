@@ -17,15 +17,16 @@ const ForgotPasswordPage = () => {
     setMessage("");
     setLoading(true);
 
+    const cleanEmail = email.trim();
     try {
       const res = await fetch(`${API_BASE_URL}/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email })
+        body: JSON.stringify({ email: cleanEmail })
       });
 
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok || data.ok === false) {
         setError(data.message || "Failed to send reset link");
       } else {
         setMessage(data.message);
@@ -43,7 +44,7 @@ const ForgotPasswordPage = () => {
         <FaArrowLeft /> Back to Login
       </button>
 
-      <div className="auth-form-card" style={{ maxWidth: '400px', margin: '0 auto', marginTop: '50px' }}>
+      <div className="auth-form-card">
         <h2 style={{ textAlign: 'center', marginBottom: '10px' }}>Reset Password</h2>
         <p className="form-subtitle" style={{ textAlign: 'center', marginBottom: '20px' }}>
           Enter your email to receive a password reset link.
