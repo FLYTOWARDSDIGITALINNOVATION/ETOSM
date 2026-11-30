@@ -900,3 +900,83 @@
     height: 11px;
   }
 }
+
+/* =========================================================
+   CATALOG PAGINATION (20 PRODUCTS PER PAGE)
+   ========================================================= */
+.catalog-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 36px;
+  flex-wrap: wrap;
+}
+
+.catalog-page-numbers {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.catalog-page-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.catalog-page-btn:hover:not(:disabled) {
+  border-color: #e3000f;
+  color: #e3000f;
+  background: #fff5f5;
+}
+
+.catalog-page-btn.active {
+  background: #e3000f;
+  border-color: #e3000f;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(227, 0, 15, 0.28);
+}
+
+.catalog-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .catalog-pagination {
+    gap: 6px;
+    margin-top: 26px;
+  }
+
+  .catalog-page-numbers {
+    gap: 6px;
+  }
+
+  .catalog-page-btn {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 9px;
+    font-size: 12.5px;
+    border-radius: 8px;
+  }
+
+  .catalog-page-nav span {
+    display: none;
+  }
+}

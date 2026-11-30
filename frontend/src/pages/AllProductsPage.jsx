@@ -12,6 +12,8 @@ import {
   Zap,
   Package,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   X
 } from "lucide-react";
 import Header from "../components/Header";
@@ -49,6 +51,8 @@ const getCategoryIcon = (catName) => {
   return Package;
 };
 
+const ITEMS_PER_PAGE = 20;
+
 const AllProductsPage = () => {
   const [products, setProducts] = useState(() => cacheGet("all_products_catalog") || []);
   const [categories, setCategories] = useState(() => cacheGet("all_categories_catalog") || []);
@@ -56,6 +60,7 @@ const AllProductsPage = () => {
   const [selectedSubcategory, setSelectedSubcategory] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState("default");
+  const [currentPage, setCurrentPage] = useState(1);
   const location = useLocation();
 
   useEffect(() => {
@@ -140,10 +145,8 @@ const AllProductsPage = () => {
     return list;
   }, [categories]);
 
-  // Filtering
+  // Filtering (All Products Catalog shows all store products, including items hidden from Home)
   const filteredProducts = products.filter((product) => {
-    if (product.isVisible === false) return false;
-
     // Category match
     const normSelected = normalizeCat(selectedCategory);
     const prodCatNorm = normalizeCat(product.category);
@@ -256,6 +259,30 @@ const AllProductsPage = () => {
     return 0;
   });
 
+  // Reset to page 1 when filters/search/sort change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategory, selectedSubcategory, searchTerm, sortBy]);
+
+  const totalProductsCount = sortedProducts.length;
+  const totalPages = Math.max(1, Math.ceil(totalProductsCount / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, totalProductsCount);
+  const paginatedProducts = sortedProducts.slice(startIndex, endIndex);
+
+  const handlePageChange = (pageNum) => {
+    const clamped = Math.max(1, Math.min(totalPages, pageNum));
+    setCurrentPage(clamped);
+    const toolbarEl = document.querySelector(".catalog-toolbar-wrap");
+    if (toolbarEl) {
+      const top = toolbarEl.getBoundingClientRect().top + window.scrollY - 90;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   return (
     <div className="all-products-page">
       <Header />
@@ -364,7 +391,14 @@ const AllProductsPage = () => {
           ========================================================= */}
       <div className="catalog-toolbar-wrap">
         <div className="catalog-results-counter">
-          <span>Showing <strong className="highlight-count">{sortedProducts.length}</strong> products</span>
+          {totalProductsCount > 0 ? (
+            <span>
+              Showing <strong className="highlight-count">{startIndex + 1}–{endIndex}</strong> of{" "}
+              <strong className="highlight-count">{totalProductsCount}</strong> products
+            </span>
+          ) : (
+            <span>Showing <strong className="highlight-count">0</strong> products</span>
+          )}
           {selectedCategory !== "All" && (
             <span className="cat-active-chip">
               {selectedCategory}
@@ -419,16 +453,60 @@ const AllProductsPage = () => {
             </button>
           </div>
         ) : (
-          <div className="catalog-products-grid">
-            {sortedProducts.map((product, idx) => (
-              <ProductCard
-                key={product._id || idx}
-                product={product}
-                variant="catalog"
-                index={idx}
-              />
-            ))}
-          </div>
+          <>
+            <div className="catalog-products-grid">
+              {paginatedProducts.map((product, idx) => (
+                <ProductCard
+                  key={product._id || idx}
+                  product={product}
+                  variant="catalog"
+                  index={idx}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <nav className="catalog-pagination" aria-label="All products pagination">
+                <button
+                  type="button"
+                  className="catalog-page-btn catalog-page-nav"
+                  onClick={() => handlePageChange(safePage - 1)}
+                  disabled={safePage === 1}
+                >
+                  <ChevronLeft size={16} />
+                  <span>Prev</span>
+                </button>
+
+                <div className="catalog-page-numbers">
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => {
+                    const rangeStart = (pageNum - 1) * ITEMS_PER_PAGE + 1;
+                    const rangeEnd = Math.min(pageNum * ITEMS_PER_PAGE, totalProductsCount);
+                    return (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        className={`catalog-page-btn ${safePage === pageNum ? "active" : ""}`}
+                        onClick={() => handlePageChange(pageNum)}
+                        title={`Page ${pageNum}: Products ${rangeStart}–${rangeEnd}`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  className="catalog-page-btn catalog-page-nav"
+                  onClick={() => handlePageChange(safePage + 1)}
+                  disabled={safePage === totalPages}
+                >
+                  <span>Next</span>
+                  <ChevronRight size={16} />
+                </button>
+              </nav>
+            )}
+          </>
         )}
       </main>
 
