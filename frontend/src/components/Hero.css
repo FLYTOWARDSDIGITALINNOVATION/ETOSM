@@ -8,11 +8,11 @@
   margin-top: 122px; /* Offset for fixed header (top-bar + navbar) */
   min-height: calc(100vh - 122px);
   height: auto;
-  background-color: #ffffff;
-  background-image: url('/hero-bg.png');
-  background-size: cover;
-  background-position: right center;
-  background-repeat: no-repeat;
+  background-color: #eff3f7;
+  background-image: linear-gradient(90deg, #eff3f7 0%, rgba(239, 243, 247, 0.92) 34%, rgba(239, 243, 247, 0) 56%), url('/hero-bg.jpg');
+  background-size: auto, cover;
+  background-position: left top, calc(100% + 65px) center;
+  background-repeat: no-repeat, no-repeat;
   image-rendering: -webkit-optimize-contrast;
   display: flex;
   align-items: center;
@@ -249,10 +249,10 @@
     min-height: calc(100vh - 112px);
     height: auto;
     padding: 24px 0;
-    background-image: url('/hero-bg.png');
-    background-size: cover;
-    background-position: right center;
-    background-repeat: no-repeat;
+    background-image: linear-gradient(90deg, #eff3f7 0%, rgba(239, 243, 247, 0.92) 34%, rgba(239, 243, 247, 0) 56%), url('/hero-bg.jpg');
+    background-size: auto, cover;
+    background-position: left top, calc(100% + 65px) center;
+    background-repeat: no-repeat, no-repeat;
     image-rendering: -webkit-optimize-contrast;
   }
 
@@ -329,10 +329,10 @@
   .etosm-hero {
     margin-top: 104px;
     min-height: calc(100vh - 104px);
-    background-image: url('/hero-bg.png');
-    background-size: cover;
-    background-position: calc(100% + 40px) center;
-    background-repeat: no-repeat;
+    background-image: linear-gradient(90deg, #eff3f7 0%, rgba(239, 243, 247, 0.92) 34%, rgba(239, 243, 247, 0) 56%), url('/hero-bg.jpg');
+    background-size: auto, cover;
+    background-position: left top, calc(100% + 80px) center;
+    background-repeat: no-repeat, no-repeat;
     image-rendering: -webkit-optimize-contrast;
   }
 
