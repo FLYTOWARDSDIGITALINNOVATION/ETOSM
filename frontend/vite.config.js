@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { ALL_ROUTE_SEO_LIST } from './src/seo/index.js';
 
 const ETOSM_MAP_URL =
   'https://www.google.com/maps/search/?api=1&query=ETOSM+Technology%2C+2%2F167%2C+Ramapuram%2C+Tiruchengode%2C+Tamil+Nadu+637202';
@@ -367,292 +368,34 @@ ${ogImageTags}
   return { metaHtml, schemaHtml };
 }
 
-const ROUTE_SEO_CONFIGS = [
-  {
-    paths: ['/', '/home'],
-    outputDirs: [['home']],
-    head: buildSeoHeadHtml({
-      title: 'Electronic Components Online India | EToSM',
-      description:
-        'Find electronic components online in India at EToSM Technology. Explore power electronic components, battery packs, amplifiers and BMS solutions.',
-      keywords: 'Electronic Components Online India',
-      canonicalUrl: 'https://etosmtechnology.in/',
-      googleSiteVerification: 'pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY',
-      siteName: 'EToSM Technology',
-      ogType: 'website',
-      ogUpdatedTime: '2026-11-28T10:45:54+05:30',
-      twitterTitle: 'Electronic Components Online India | EToSM',
-      collectionPageName: 'Electronic Components Online India | EToSM',
-      pageType: 'WebPage',
-      organizationType: ['ElectronicsStore', 'Organization'],
-      openingHours: 'Mo-Sa 09:00-18:00',
-      searchActionTarget: 'https://etosmtechnology.in/?s={search_term_string}',
-      placeId: 'https://etosmtechnology.in/#place',
-      locationId: 'https://etosmtechnology.in/#place',
-      webpageUrl: 'https://etosmtechnology.in/',
-      primaryImageUrl: 'https://etosmtechnology.in/logo1.png',
-      datePublished: '2026-06-11T14:59:29+05:30',
-      dateModified: '2026-11-28T10:45:54+05:30',
-    }),
-  },
-  {
-    paths: ['/about'],
-    outputDir: ['about'],
-    head: buildSeoHeadHtml({
-      title: 'Electronic Components Supplier in India | EToSM',
-      description:
-        'Get to know EToSM Technology, an electronic components supplier in India committed to product quality, customer support, and building lasting business relationships.',
-      keywords: 'Electronic Components Supplier in India',
-      canonicalUrl: 'https://etosmtechnology.in/about',
-      googleSiteVerification: 'pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY',
-      siteName: 'EToSM Technology',
-      ogUpdatedTime: '2026-11-28T10:45:54+05:30',
-      twitterTitle: 'Electronic Components Supplier in India | EToSM',
-      collectionPageName: 'About Us ETOSM Technology',
-      pageType: 'AboutPage',
-      organizationType: ['ElectronicsStore', 'Organization'],
-      placeId: 'https://etosmtechnology.in/#place',
-      locationId: 'https://etosmtechnology.in/#place',
-      webpageUrl: 'https://etosmtechnology.in/about/',
-      primaryImageUrl: 'https://etosmtechnology.in/logo1.png',
-      datePublished: '2026-06-11T14:59:29+05:30',
-      dateModified: '2026-11-28T10:45:54+05:30',
-    }),
-  },
-  {
-    paths: ['/contact'],
-    outputDir: ['contact'],
-    head: buildSeoHeadHtml({
-      title: 'Contact EToSM Technology for Product Enquiries',
-      description:
-        'Contact EToSM Technology for electronic component enquiries, technical support and project requirements. Call or email our team for assistance today.',
-      keywords: 'Contact EToSM Technology',
-      canonicalUrl: 'https://etosmtechnology.in/contact',
-      googleSiteVerification: 'pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY',
-      siteName: 'EToSM Technology',
-      ogUpdatedTime: '2026-11-28T10:45:54+05:30',
-      twitterTitle: 'Contact EToSM Technology for Product Enquiries',
-      collectionPageName: 'Contact Us - ETOSM Technology',
-      pageType: 'ContactPage',
-      organizationType: ['ElectronicsStore', 'Organization'],
-      organizationName: 'ETOSM Technology India',
-      placeId: 'https://etosmtechnology.in/#place',
-      locationId: 'https://etosmtechnology.in/#place',
-      webpageUrl: 'https://etosmtechnology.in/contact',
-      primaryImageUrl: 'https://etosmtechnology.in/logo1.png',
-      datePublished: '2026-06-11T14:59:29+05:30',
-      dateModified: '2026-11-28T10:45:54+05:30',
-    }),
-  },
-  {
-    paths: ['/all-products'],
-    outputDir: ['all-products'],
-    head: buildSeoHeadHtml({
-      title: 'Electronic Components for Various Applications | EToSM',
-      description:
-        'Explore electronic components for various applications at EToSM Technology, including power supplies, lithium batteries, BMS modules and electronic products.',
-      keywords: 'electronic components for various applications',
-      canonicalUrl: 'https://etosmtechnology.in/all-products',
-      googleSiteVerification: 'pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY',
-      ogType: 'website',
-      siteName: 'EToSM Technology',
-      ogUpdatedTime: '2026-11-28T11:09:58+05:30',
-      twitterTitle: 'Electronic Components for Various Applications | EToSM',
-      collectionPageName: 'ETOSM Technology Products',
-      pageType: 'CollectionPage',
-      organizationType: 'ElectronicsStore',
-      placeId: 'https://etosmtechnology.in/#place',
-      locationId: 'https://etosmtechnology.in/#place',
-      webpageUrl: 'https://etosmtechnology.in/all-products/',
-    }),
-  },
-  {
-    paths: [
-      '/category/battery-packs',
-      '/category/battery-packs-products',
-      '/battery-packs',
-      '/battery-packs-products',
-    ],
-    outputDir: ['category', 'battery-packs'],
-    head: buildSeoHeadHtml({
-      title: 'Battery Packs and Power Solutions | EToSM Technology',
-      description:
-        'Explore battery packs, Lithium-Ion batteries, LiFePO4 batteries, and accessories from EToSM Technology for various electronic and industrial applications.',
-      canonicalUrl: 'https://etosmtechnology.in/category/battery-packs',
-      siteName: 'EToSM Technology',
-      twitterTitle: 'Category - Battery Packs-ETOSM Technology',
-      collectionPageName: 'Battery Packs-ETOSM Technology',
-    }),
-  },
-  {
-    paths: [
-      '/category/battery-packs/lithium-ion-battery',
-      '/category/battery-packs/lithium-ion',
-    ],
-    outputDir: ['category', 'battery-packs', 'lithium-ion-battery'],
-    head: buildSeoHeadHtml({
-      title: 'Lithium-Ion Battery Solutions | ETOSM Technology',
-      description:
-        'Explore lithium-ion battery solutions from EToSM Technology for various applications. Find suitable battery options to meet your power and performance needs.',
-      keywords: 'Lithium-Ion Battery, Lithium-Ion Battery Solution',
-      canonicalUrl:
-        'https://etosmtechnology.in/category/battery-packs/lithium-ion-battery',
-      siteName: 'ETOSM Technology',
-      twitterTitle: 'Lithium-Ion Battery Solutions | ETOSM Technology',
-      collectionPageName: 'Lithium Ion - ETOSM Technology',
-    }),
-  },
-  {
-    paths: [
-      '/category/battery-packs/lifepo4-battery',
-      '/category/battery-packs/lifepo4',
-    ],
-    outputDir: ['category', 'battery-packs', 'lifepo4-battery'],
-    head: buildSeoHeadHtml({
-      title: 'LiFePO4 (LFP) Battery Solutions | EToSM Technology',
-      description:
-        'Explore LiFePO4 (LFP) battery solutions from EToSM Technology for backup power, solar systems and electronic applications.',
-      keywords: 'LiFePO4(LFP) Battery',
-      canonicalUrl:
-        'https://etosmtechnology.in/category/battery-packs/lifepo4-battery',
-      siteName: 'ETOSM Technology',
-      twitterTitle: 'LiFePO4 (LFP) Battery Solutions | EToSM Technology',
-      collectionPageName: 'LiFePO4 Battery - ETOSM Technology',
-    }),
-  },
-  {
-    paths: [
-      '/category/battery-packs/battery-accessories',
-      '/category/battery-packs/accessories',
-    ],
-    outputDir: ['category', 'battery-packs', 'battery-accessories'],
-    head: buildSeoHeadHtml({
-      title: 'Battery Accessories | EToSM Technology',
-      description:
-        'Explore battery accessories at EToSM Technology for battery connections, power setups and various battery applications. Find suitable accessories for your needs.',
-      keywords: 'Battery Accessories',
-      canonicalUrl:
-        'https://etosmtechnology.in/category/battery-packs/battery-accessories',
-      siteName: 'ETOSM Technology',
-      twitterTitle: 'Battery Accessories | EToSM Technology',
-      collectionPageName: 'Battery Accessories - ETOSM Technology',
-    }),
-  },
-  {
-    paths: ['/product/12v-6ah-lfp-battery'],
-    outputDirs: [['product', '12v-6ah-lfp-battery']],
-    head: buildProductSeoHeadHtml({
-      title: '12V 6Ah LFP Battery | EToSM Technology',
-      description:
-        'Buy a 12V 6Ah LFP battery for your power needs. Explore a compact lithium iron phosphate battery for backup power and various electrical applications.',
-      canonicalUrl: 'https://etosmtechnology.in/product/12v-6ah-lfp-battery',
-      siteName: 'ETOSM Technology',
-      ogUpdatedTime: '2026-11-30T11:21:11+05:30',
-      images: [
-        'https://etosmtechnology.in/api/uploads/1781889934077.png',
-        'https://etosmtechnology.in/api/uploads/1781889934575.png',
-        'https://etosmtechnology.in/api/uploads/1781889934876.png',
-        'https://etosmtechnology.in/api/uploads/1781889934981.png',
-        'https://etosmtechnology.in/api/uploads/1781889935281.png',
-      ],
-      imageAlt: '12V 6ah lfp battery- Reliable Rechargeable Power for UPS, Solar & CCTV',
-      price: '1439',
-      priceFormatted: '1439.00',
-      availabilityMeta: 'instock',
-      schemaAvailability: 'https://schema.org/InStock',
-      schemaName: '12V 6ah lfp battery-– Reliable Rechargeable Power for UPS, Solar & CCTV',
-      category: 'Battery Pack',
-      datePublished: '2026-11-30T11:21:11+05:30',
-      dateModified: '2026-11-30T11:21:11+05:30',
-    }),
-  },
-];
+const ROUTE_SEO_CONFIGS = ALL_ROUTE_SEO_LIST.map((entry) => ({
+  ...entry,
+  head:
+    entry.kind === 'product'
+      ? buildProductSeoHeadHtml(entry.head)
+      : buildSeoHeadHtml(entry.head),
+}));
 
 function applySeoReplacement(html, head) {
-  return html
-    .replace(
-      /<!-- SEO_META_START -->[\s\S]*?<!-- SEO_META_END -->/,
-      () => head.metaHtml
-    )
-    .replace(
-      /<!-- SEO_SCHEMA_START -->[\s\S]*?<!-- SEO_SCHEMA_END -->/,
-      () => head.schemaHtml
-    );
-}
+  const withMeta = /<!-- SEO_META_START -->[\s\S]*?<!-- SEO_META_END -->/.test(html)
+    ? html.replace(
+        /<!-- SEO_META_START -->[\s\S]*?<!-- SEO_META_END -->/,
+        () => head.metaHtml
+      )
+    : html.replace(
+        /<!-- Primary SEO Meta Tags -->[\s\S]*?(?=\r?\n[ \t]*<!-- Favicons)/,
+        () => head.metaHtml
+      );
 
-async function fetchDynamicProductHead(cleanPath) {
-  const match = cleanPath.match(/^\/product\/([^/]+)$/);
-  if (!match) return null;
-  const slugOrId = decodeURIComponent(match[1]);
-  try {
-    const res = await fetch(`http://localhost:5000/products/${encodeURIComponent(slugOrId)}`, {
-      signal: AbortSignal.timeout(800),
-    });
-    if (!res.ok) return null;
-    const product = await res.json();
-    if (!product?.name) return null;
-
-    const toPublicImage = (img) => {
-      if (!img || typeof img !== 'string') return '';
-      if (img.startsWith('http://') || img.startsWith('https://')) {
-        return img.replace('http://localhost:5000', 'https://etosmtechnology.in/api');
-      }
-      const norm = img.startsWith('/') ? img : `/${img}`;
-      return norm.startsWith('/api/')
-        ? `https://etosmtechnology.in${norm}`
-        : `https://etosmtechnology.in/api${norm}`;
-    };
-
-    const images = Array.from(
-      new Set([
-        ...(Array.isArray(product.images) ? product.images : []),
-        ...(product.image ? [product.image] : []),
-      ].map(toPublicImage).filter(Boolean))
-    );
-
-    const rawPrice = Number(product.price || 0);
-    const priceStr = Number.isInteger(rawPrice) ? String(rawPrice) : rawPrice.toFixed(2);
-    const inStock = Number(product.stock ?? 0) > 0;
-    const rawSlug = product.slug || slugOrId;
-    const slugRewrites = {
-      '12v-lithium-ion-battery-reliable-rechargeable-power-for-ups-solar-cctv': '12v-6ah-lfp-battery',
-      '12v-6ah-battery-reliable-lifepo4-power-for-solar-backup-applications': '12v-6ah-lifepo4-battery',
-      'rechargeable-battery-3-7v-reliable-power-for-diy-electronics-portable-devices': '3.7v-2600mah-rechargeable-battery',
-      '3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics': '3.7v-2600mah-lithium-ion-rechargeable-battery',
-      'lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions': '12v-15ah-lfp-battery-pack-power-solutions',
-      '6v-rechargeable-battery-for-reliable-backup-portable-power': '6v-6000mah-rechargeable-battery',
-      '12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power': '12.8v-15mah-lfp-battery-pack-backup-power',
-      'rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications': '7.4v-2600mah-rechargeable-lithium-battery',
-      '32700-lifepo4-battery-3-2v-6000mah': '3.2v-6.0-lifepo4-battery',
-      '4s-2a-lithium-battery-active-balancer': '4s-2a-active-balancer-lifepo4',
-      '3-7v-5200mah-lithium-ion-battery-pack-for-reliable-portable-power': '3.7v-5200mah-lithium-ion-battery-pack',
-      '12-8v-18ah-lithium-battery-with-bms-for-reliable-power-solutions': '12.8v-18ah-lithium-battery-pack',
-      '12v-100ah-deep-cycle-lithium-battery-with-smart-bms-for-reliable-energy-storage': '12v-100ah-deep-cycle-lithium-battery',
-      'lithium-cell-holder-33140-battery': '33140-cell-holder-lithium-battery',
-      'lithium-cell-holder-32650-battery': '32650-cell-holder-lithium-battery',
-      'etosm-3-7v-1200mah-lithium-ion-rechargeable-battery-with-built-in-bms-jst-xh-2-54mm-2-pin-connector': '3.7v-1200mah-lithium-ion-rechargeable-battery',
-      '3-2v-6000mah-lifepo4-rechargeable-battery-with-jst-xh-2-54mm-connector': '3-2v-6000mah-lifepo4-rechargeable-battery',
-    };
-    const slug = slugRewrites[rawSlug] || rawSlug;
-
-    return buildProductSeoHeadHtml({
-      title: `${product.name} | EToSM Technology`,
-      description: product.description
-        ? String(product.description).replace(/\s+/g, ' ').trim().slice(0, 160)
-        : `Buy ${product.name} online in India from EToSM Technology.`,
-      canonicalUrl: `https://etosmtechnology.in/product/${slug}`,
-      images,
-      imageAlt: product.name,
-      price: priceStr,
-      priceFormatted: rawPrice.toFixed(2),
-      availabilityMeta: inStock ? 'instock' : 'outofstock',
-      schemaAvailability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      schemaName: product.name,
-      category: product.category || 'Electronic Components',
-    });
-  } catch {
-    return null;
-  }
+  return /<!-- SEO_SCHEMA_START -->[\s\S]*?<!-- SEO_SCHEMA_END -->/.test(withMeta)
+    ? withMeta.replace(
+        /<!-- SEO_SCHEMA_START -->[\s\S]*?<!-- SEO_SCHEMA_END -->/,
+        () => head.schemaHtml
+      )
+    : withMeta.replace(
+        /<!-- Schema\.org Structured Data -->[\s\S]*?<\/script>/,
+        () => head.schemaHtml
+      );
 }
 
 function isConfiguredSeoPath(urlPath = '') {

@@ -17,6 +17,7 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { useNavigate } from "react-router-dom";
 import { applyPageSeoHead, removeSeoJsonLd } from '../utils/seoHead';
+import { CONTACT_SEO } from '../seo/pages/contact';
 
 const Contact = () => {
   const navigate = useNavigate();
@@ -37,27 +38,7 @@ const Contact = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
 
-    applyPageSeoHead({
-      title: "Contact EToSM Technology for Product Enquiries",
-      description:
-        "Contact EToSM Technology for electronic component enquiries, technical support and project requirements. Call or email our team for assistance today.",
-      keywords: "Contact EToSM Technology",
-      canonicalUrl: "https://etosmtechnology.in/contact",
-      googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
-      siteName: "EToSM Technology",
-      ogUpdatedTime: "2026-11-28T10:45:54+05:30",
-      twitterTitle: "Contact EToSM Technology for Product Enquiries",
-      collectionPageName: "Contact Us - ETOSM Technology",
-      pageType: "ContactPage",
-      organizationType: ["ElectronicsStore", "Organization"],
-      organizationName: "ETOSM Technology India",
-      placeId: "https://etosmtechnology.in/#place",
-      locationId: "https://etosmtechnology.in/#place",
-      webpageUrl: "https://etosmtechnology.in/contact",
-      primaryImageUrl: "https://etosmtechnology.in/logo1.png",
-      datePublished: "2026-06-11T14:59:29+05:30",
-      dateModified: "2026-11-28T10:45:54+05:30",
-    });
+    applyPageSeoHead(CONTACT_SEO.head);
 
     return () => {
       removeSeoJsonLd();

@@ -5,6 +5,7 @@ import { FaArrowRight, FaFingerprint, FaSnowflake, FaGlobe } from 'react-icons/f
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { applyPageSeoHead, removeSeoJsonLd } from '../utils/seoHead';
+import { ABOUT_SEO } from '../seo/pages/about';
 import './AboutPage.css';
 
 // Assets
@@ -15,26 +16,7 @@ const AboutPage = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
 
-    applyPageSeoHead({
-      title: "Electronic Components Supplier in India | EToSM",
-      description:
-        "Get to know EToSM Technology, an electronic components supplier in India committed to product quality, customer support, and building lasting business relationships.",
-      keywords: "Electronic Components Supplier in India",
-      canonicalUrl: "https://etosmtechnology.in/about",
-      googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
-      siteName: "EToSM Technology",
-      ogUpdatedTime: "2026-11-28T10:45:54+05:30",
-      twitterTitle: "Electronic Components Supplier in India | EToSM",
-      collectionPageName: "About Us ETOSM Technology",
-      pageType: "AboutPage",
-      organizationType: ["ElectronicsStore", "Organization"],
-      placeId: "https://etosmtechnology.in/#place",
-      locationId: "https://etosmtechnology.in/#place",
-      webpageUrl: "https://etosmtechnology.in/about/",
-      primaryImageUrl: "https://etosmtechnology.in/logo1.png",
-      datePublished: "2026-06-11T14:59:29+05:30",
-      dateModified: "2026-11-28T10:45:54+05:30",
-    });
+    applyPageSeoHead(ABOUT_SEO.head);
 
     return () => {
       removeSeoJsonLd();

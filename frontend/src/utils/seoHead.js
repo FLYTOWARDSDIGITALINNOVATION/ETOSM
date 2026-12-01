@@ -1,3 +1,7 @@
+import { PRODUCT_SEO_LIST, PRODUCT_SLUG_REWRITES } from "../seo/index.js";
+
+export { PRODUCT_SLUG_REWRITES };
+
 export const ETOSM_MAP_URL =
   "https://www.google.com/maps/search/?api=1&query=ETOSM+Technology%2C+2%2F167%2C+Ramapuram%2C+Tiruchengode%2C+Tamil+Nadu+637202";
 
@@ -191,26 +195,6 @@ export function applyPageSeoHead({
 
 const ETOSM_ORIGIN = "https://etosmtechnology.in";
 
-export const PRODUCT_SLUG_REWRITES = {
-  "12v-lithium-ion-battery-reliable-rechargeable-power-for-ups-solar-cctv": "12v-6ah-lfp-battery",
-  "12v-6ah-battery-reliable-lifepo4-power-for-solar-backup-applications": "12v-6ah-lifepo4-battery",
-  "rechargeable-battery-3-7v-reliable-power-for-diy-electronics-portable-devices": "3.7v-2600mah-rechargeable-battery",
-  "3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics": "3.7v-2600mah-lithium-ion-rechargeable-battery",
-  "lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions": "12v-15ah-lfp-battery-pack-power-solutions",
-  "6v-rechargeable-battery-for-reliable-backup-portable-power": "6v-6000mah-rechargeable-battery",
-  "12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power": "12.8v-15mah-lfp-battery-pack-backup-power",
-  "rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications": "7.4v-2600mah-rechargeable-lithium-battery",
-  "32700-lifepo4-battery-3-2v-6000mah": "3.2v-6.0-lifepo4-battery",
-  "4s-2a-lithium-battery-active-balancer": "4s-2a-active-balancer-lifepo4",
-  "3-7v-5200mah-lithium-ion-battery-pack-for-reliable-portable-power": "3.7v-5200mah-lithium-ion-battery-pack",
-  "12-8v-18ah-lithium-battery-with-bms-for-reliable-power-solutions": "12.8v-18ah-lithium-battery-pack",
-  "12v-100ah-deep-cycle-lithium-battery-with-smart-bms-for-reliable-energy-storage": "12v-100ah-deep-cycle-lithium-battery",
-  "lithium-cell-holder-33140-battery": "33140-cell-holder-lithium-battery",
-  "lithium-cell-holder-32650-battery": "32650-cell-holder-lithium-battery",
-  "etosm-3-7v-1200mah-lithium-ion-rechargeable-battery-with-built-in-bms-jst-xh-2-54mm-2-pin-connector": "3.7v-1200mah-lithium-ion-rechargeable-battery",
-  "3-2v-6000mah-lifepo4-rechargeable-battery-with-jst-xh-2-54mm-connector": "3-2v-6000mah-lifepo4-rechargeable-battery",
-};
-
 /**
  * Resolves the canonical URL slug for a product, applying curated slug rewrites.
  */
@@ -219,30 +203,23 @@ export function getProductSlug(product) {
   if (product.slug && PRODUCT_SLUG_REWRITES[product.slug]) {
     return PRODUCT_SLUG_REWRITES[product.slug];
   }
-  const hasLfpModel =
-    Array.isArray(product.specifications) &&
-    product.specifications.some((s) =>
-      String(s?.value || "").toUpperCase().includes("ET-LFP-1286S-ABS")
-    );
-  if (hasLfpModel) return "12v-6ah-lfp-battery";
+  for (const entry of PRODUCT_SEO_LIST) {
+    if (
+      entry.modelMatch &&
+      Array.isArray(product.specifications) &&
+      product.specifications.some((s) =>
+        String(s?.value || "").toUpperCase().includes(entry.modelMatch.toUpperCase())
+      )
+    ) {
+      return entry.slug;
+    }
+  }
   return product.slug || product._id || "";
 }
 
-const PRODUCT_SEO_OVERRIDES = {
-  "12v-6ah-lfp-battery": {
-    slug: "12v-6ah-lfp-battery",
-    title: "12V 6Ah LFP Battery | EToSM Technology",
-    description:
-      "Buy a 12V 6Ah LFP battery for your power needs. Explore a compact lithium iron phosphate battery for backup power and various electrical applications.",
-    canonicalUrl: `${ETOSM_ORIGIN}/product/12v-6ah-lfp-battery`,
-    schemaName: "12V 6ah lfp battery-– Reliable Rechargeable Power for UPS, Solar & CCTV",
-    imageAlt: "12V 6ah lfp battery- Reliable Rechargeable Power for UPS, Solar & CCTV",
-    category: "Battery Pack",
-    datePublished: "2026-11-30T11:21:11+05:30",
-    dateModified: "2026-11-30T11:21:11+05:30",
-    ogUpdatedTime: "2026-11-30T11:21:11+05:30",
-  },
-};
+const PRODUCT_SEO_OVERRIDES = Object.fromEntries(
+  PRODUCT_SEO_LIST.map((entry) => [entry.slug, { slug: entry.slug, ...entry.head }])
+);
 
 function toPublicProductImageUrl(imgPath) {
   if (!imgPath || typeof imgPath !== "string") return "";
@@ -285,12 +262,18 @@ function findProductSeoOverride(product, slugOrId) {
       return PRODUCT_SEO_OVERRIDES[key];
     }
   }
-  const hasLfpModel =
-    Array.isArray(product?.specifications) &&
-    product.specifications.some((s) =>
-      String(s?.value || "").toUpperCase().includes("ET-LFP-1286S-ABS")
-    );
-  return hasLfpModel ? PRODUCT_SEO_OVERRIDES["12v-6ah-lfp-battery"] : null;
+  for (const entry of PRODUCT_SEO_LIST) {
+    if (
+      entry.modelMatch &&
+      Array.isArray(product?.specifications) &&
+      product.specifications.some((s) =>
+        String(s?.value || "").toUpperCase().includes(entry.modelMatch.toUpperCase())
+      )
+    ) {
+      return PRODUCT_SEO_OVERRIDES[entry.slug] || null;
+    }
+  }
+  return null;
 }
 
 /**

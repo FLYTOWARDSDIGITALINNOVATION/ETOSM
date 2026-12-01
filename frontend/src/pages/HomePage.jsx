@@ -29,6 +29,7 @@ import ProductCard from "../components/ProductCard";
 import Footer from "../components/Footer";
 import API_BASE_URL from "../apiConfig";
 import { applyPageSeoHead, removeSeoJsonLd } from "../utils/seoHead";
+import { HOME_SEO } from "../seo/pages/home";
 import { cacheGet, cacheSet } from "../utils/dataCache";
 
 import "./HomePage.css";
@@ -95,29 +96,7 @@ export default function Home() {
 
   // SEO document title & meta tags check
   useEffect(() => {
-    applyPageSeoHead({
-      title: "Electronic Components Online India | EToSM",
-      description:
-        "Find electronic components online in India at EToSM Technology. Explore power electronic components, battery packs, amplifiers and BMS solutions.",
-      keywords: "Electronic Components Online India",
-      canonicalUrl: "https://etosmtechnology.in/",
-      googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
-      siteName: "EToSM Technology",
-      ogType: "website",
-      ogUpdatedTime: "2026-11-28T10:45:54+05:30",
-      twitterTitle: "Electronic Components Online India | EToSM",
-      collectionPageName: "Electronic Components Online India | EToSM",
-      pageType: "WebPage",
-      organizationType: ["ElectronicsStore", "Organization"],
-      openingHours: "Mo-Sa 09:00-18:00",
-      searchActionTarget: "https://etosmtechnology.in/?s={search_term_string}",
-      placeId: "https://etosmtechnology.in/#place",
-      locationId: "https://etosmtechnology.in/#place",
-      webpageUrl: "https://etosmtechnology.in/",
-      primaryImageUrl: "https://etosmtechnology.in/logo1.png",
-      datePublished: "2026-06-11T14:59:29+05:30",
-      dateModified: "2026-11-28T10:45:54+05:30",
-    });
+    applyPageSeoHead(HOME_SEO.head);
 
     return () => {
       removeSeoJsonLd();
