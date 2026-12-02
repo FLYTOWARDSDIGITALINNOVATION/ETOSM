@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { RefreshCw, CheckCircle2, FileText, Hash, Database, Download, ShieldCheck, AlertTriangle, Clock } from "lucide-react";
+import { RefreshCw, CheckCircle2, FileText, Hash, FileSpreadsheet } from "lucide-react";
 import API_BASE_URL from "../apiConfig";
 import AdminLayout from "./AdminLayout";
+import { formatDocumentNumberFromSettings as formatSequencePreview } from "../utils/storeSettings";
 import "./AdminSettings.css";
 
 const getSavedLocalSettings = () => {
@@ -28,11 +29,13 @@ const AdminSettings = () => {
       creditNotePrefix: local?.creditNotePrefix || "CN",
       creditNoteSequence: local?.creditNoteSequence || 1,
       creditNotePadding: local?.creditNotePadding || 4,
+      quotationNumber: local?.quotationNumber || formatSequencePreview(local?.quotationPrefix, "QT", local?.quotationSequence, local?.quotationPadding),
       expressShippingPrice: local?.expressShippingPrice ?? 190,
       standardShippingPrice: local?.standardShippingPrice ?? 80,
       bankName: local?.bankName || "INDIAN BANK",
       accountNumber: local?.accountNumber || "7776386819",
       ifscCode: local?.ifscCode || "IDIB000T038",
+      bankBranch: local?.bankBranch || "",
       upiId: local?.upiId || "etosm@indianbk",
     };
   });
@@ -41,130 +44,9 @@ const AdminSettings = () => {
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
 
-  // BUG-020: Database Backup & Recovery State
-  const [backupsList, setBackupsList] = useState([]);
-  const [loadingBackups, setLoadingBackups] = useState(false);
-  const [creatingBackup, setCreatingBackup] = useState(false);
-  const [restoringBackup, setRestoringBackup] = useState(false);
-
   useEffect(() => {
     fetchSettings();
-    fetchBackupsList();
   }, []);
-
-  const fetchBackupsList = async () => {
-    const token = localStorage.getItem("token");
-    if (!token) return;
-    try {
-      setLoadingBackups(true);
-      const res = await fetch(`${API_BASE_URL}/admin/backup/list`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setBackupsList(Array.isArray(data.backups) ? data.backups : []);
-      }
-    } catch (err) {
-      console.error("Failed to fetch backups list:", err);
-    } finally {
-      setLoadingBackups(false);
-    }
-  };
-
-  const handleCreateBackup = async () => {
-    const token = localStorage.getItem("token");
-    setCreatingBackup(true);
-    setMessage("");
-    try {
-      const res = await fetch(`${API_BASE_URL}/admin/backup/create`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      let data = {};
-      try {
-        data = await res.json();
-      } catch (jsonErr) {
-        data = { message: res.statusText || `HTTP ${res.status}` };
-      }
-      if (res.ok) {
-        const fname = data.backup?.filename || data.filename || "etosm_backup.json";
-        setMessage(`Success: Backup snapshot created successfully (${fname})!`);
-        fetchBackupsList();
-      } else {
-        if (res.status === 404) {
-          setMessage("Backend server restart required: Please restart your Node.js backend server terminal (Ctrl+C then npm start) to load the newly added backup routes.");
-        } else {
-          setMessage(`Error: ${data.message || "Failed to create backup"}`);
-        }
-      }
-    } catch (err) {
-      setMessage("Error: Network failure while creating backup. Ensure backend server is running.");
-    } finally {
-      setCreatingBackup(false);
-    }
-  };
-
-  const handleDownloadBackup = async (filename) => {
-    const token = localStorage.getItem("token");
-    try {
-      const res = await fetch(`${API_BASE_URL}/admin/backup/download/${filename}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!res.ok) throw new Error("Failed to download backup file");
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      alert("Download failed: " + err.message);
-    }
-  };
-
-  const handleRestoreBackup = async (filename) => {
-    const confirmInput = window.prompt(
-      `CRITICAL DATABASE RECOVERY WARNING:\n\nRestoring backup "${filename}" will overwrite current Invoices, Credit Notes, Quotations, Orders, Products, and Settings with the backup snapshot data.\n\nType RESTORE in capital letters to confirm this action:`
-    );
-    if (confirmInput !== "RESTORE") {
-      alert("Restore cancelled. Confirmation did not match 'RESTORE'.");
-      return;
-    }
-
-    const token = localStorage.getItem("token");
-    setRestoringBackup(true);
-    setMessage("");
-    try {
-      const res = await fetch(`${API_BASE_URL}/admin/backup/restore/${filename}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      let data = {};
-      try {
-        data = await res.json();
-      } catch (jsonErr) {
-        data = { message: res.statusText || `HTTP ${res.status}` };
-      }
-      if (res.ok) {
-        alert(`Success: Database restored successfully from ${filename}!\n\nCollections restored: ${JSON.stringify(data.restoredCounts || {})}`);
-        fetchSettings();
-        fetchBackupsList();
-      } else {
-        if (res.status === 404) {
-          alert("Backend server restart required: Please restart your Node.js backend server terminal to activate backup restore routes.");
-        } else {
-          alert("Restore failed: " + (data.message || "Unknown error"));
-        }
-      }
-    } catch (err) {
-      alert("Restore network error: " + err.message);
-    } finally {
-      setRestoringBackup(false);
-    }
-  };
 
   const fetchSettings = async () => {
     try {
@@ -183,11 +65,16 @@ const AdminSettings = () => {
           creditNotePrefix: data.creditNotePrefix || local.creditNotePrefix || "CN",
           creditNoteSequence: data.creditNoteSequence !== undefined ? data.creditNoteSequence : (local.creditNoteSequence || 1),
           creditNotePadding: data.creditNotePadding !== undefined ? data.creditNotePadding : (local.creditNotePadding || 4),
+          quotationNumber:
+            data.quotationNumber ||
+            local.quotationNumber ||
+            formatSequencePreview(data.quotationPrefix || local.quotationPrefix, "QT", data.quotationSequence ?? local.quotationSequence, data.quotationPadding ?? local.quotationPadding),
           expressShippingPrice: data.expressShippingPrice ?? local.expressShippingPrice ?? 190,
           standardShippingPrice: data.standardShippingPrice ?? local.standardShippingPrice ?? 80,
           bankName: data.bankName || local.bankName || "INDIAN BANK",
           accountNumber: data.accountNumber || local.accountNumber || "7776386819",
           ifscCode: data.ifscCode || local.ifscCode || "IDIB000T038",
+          bankBranch: data.bankBranch !== undefined ? data.bankBranch : (local.bankBranch || ""),
           upiId: data.upiId || local.upiId || "etosm@indianbk",
         };
         setSettings(merged);
@@ -225,6 +112,7 @@ const AdminSettings = () => {
           ...prev,
           invoiceSequence: data.settings.invoiceSequence,
           creditNoteSequence: data.settings.creditNoteSequence,
+          quotationNumber: data.settings.quotationNumber || prev.quotationNumber,
         }));
         setMessage("Sequences synchronized successfully with existing documents!");
       } else {
@@ -251,11 +139,13 @@ const AdminSettings = () => {
       creditNotePrefix: (settings.creditNotePrefix || "CN").trim().toUpperCase(),
       creditNoteSequence: Math.max(1, parseInt(settings.creditNoteSequence, 10) || 1),
       creditNotePadding: Math.max(1, Math.min(10, parseInt(settings.creditNotePadding, 10) || 4)),
+      quotationNumber: (settings.quotationNumber || "QT-0001").trim(),
       standardShippingPrice: parseFloat(settings.standardShippingPrice) || 0,
       expressShippingPrice: parseFloat(settings.expressShippingPrice) || 0,
       bankName: settings.bankName || "",
       accountNumber: settings.accountNumber || "",
       ifscCode: settings.ifscCode || "",
+      bankBranch: (settings.bankBranch || "").trim(),
       upiId: settings.upiId || "",
     };
 
@@ -353,7 +243,7 @@ const AdminSettings = () => {
               <div>
                 <h3 style={{ margin: 0, paddingBottom: 0, borderBottom: "none" }}>Document Numbering Configuration</h3>
                 <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#64748b" }}>
-                  Configure invoice and credit note prefixes, starting sequence counters, and digit padding.
+                  Configure invoice, credit note, and quotation prefixes, starting sequence counters, and digit padding.
                 </p>
               </div>
               <button
@@ -431,20 +321,7 @@ const AdminSettings = () => {
                   <span className="seq-preview-label">Live Next Invoice Format:</span>
                 </div>
                 <div className="seq-preview-badge">
-                  {(() => {
-                    const now = new Date();
-                    const yr = now.getFullYear();
-                    const fyStart = now.getMonth() >= 3 ? yr : yr - 1;
-                    const fy = `${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
-                    const pfx = (settings.invoicePrefix || "INV")
-                      .trim()
-                      .toUpperCase()
-                      .replace(/\{YYYY\}/g, String(yr))
-                      .replace(/\{YY\}/g, String(yr).slice(-2))
-                      .replace(/\{FY\}/g, fy)
-                      .replace(/[-/\s]+$/g, "") || "INV";
-                    return `${pfx}-${String(settings.invoiceSequence || 1).padStart(Number(settings.invoicePadding) || 4, "0")}`;
-                  })()}
+                  {formatSequencePreview(settings.invoicePrefix, "INV", settings.invoiceSequence, settings.invoicePadding)}
                 </div>
               </div>
             </div>
@@ -512,21 +389,28 @@ const AdminSettings = () => {
                   <span className="seq-preview-label">Live Next Credit Note Format:</span>
                 </div>
                 <div className="seq-preview-badge">
-                  {(() => {
-                    const now = new Date();
-                    const yr = now.getFullYear();
-                    const fyStart = now.getMonth() >= 3 ? yr : yr - 1;
-                    const fy = `${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
-                    const pfx = (settings.creditNotePrefix || "CN")
-                      .trim()
-                      .toUpperCase()
-                      .replace(/\{YYYY\}/g, String(yr))
-                      .replace(/\{YY\}/g, String(yr).slice(-2))
-                      .replace(/\{FY\}/g, fy)
-                      .replace(/[-/\s]+$/g, "") || "CN";
-                    return `${pfx}-${String(settings.creditNoteSequence || 1).padStart(Number(settings.creditNotePadding) || 4, "0")}`;
-                  })()}
+                  {formatSequencePreview(settings.creditNotePrefix, "CN", settings.creditNoteSequence, settings.creditNotePadding)}
                 </div>
+              </div>
+            </div>
+
+            {/* Quotation Number */}
+            <div className="seq-config-card">
+              <h4>
+                <FileSpreadsheet size={18} color="#e3000f" />
+                <span>Quotation Number</span>
+              </h4>
+
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Quotation Number</label>
+                <input
+                  type="text"
+                  name="quotationNumber"
+                  placeholder="e.g. QT-0001"
+                  value={settings.quotationNumber || ""}
+                  onChange={handleChange}
+                  required
+                />
               </div>
             </div>
           </div>
@@ -570,6 +454,17 @@ const AdminSettings = () => {
               </div>
 
               <div className="form-group">
+                <label>Bank Branch</label>
+                <input
+                  type="text"
+                  name="bankBranch"
+                  placeholder="e.g. Tiruchengodu Branch"
+                  value={settings.bankBranch || ""}
+                  onChange={handleChange}
+                />
+              </div>
+
+              <div className="form-group">
                 <label>UPI ID (VPA)</label>
                 <input
                   type="text"
@@ -580,103 +475,6 @@ const AdminSettings = () => {
                 />
               </div>
             </div>
-          </div>
-
-          {/* 4. Data Protection & Automated Database Backups (BUG-020) */}
-          <div className="settings-section" style={{ marginTop: "24px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "10px" }}>
-              <div>
-                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Database size={18} color="#e3000f" />
-                  Database Protection & Automated Recovery (BUG-020)
-                </h3>
-                <small style={{ color: "#64748b" }}>
-                  Scheduled 24h automatic backups • 30-day retention • On-demand snapshots & point-in-time restore
-                </small>
-              </div>
-
-              <button
-                type="button"
-                className="seq-sync-btn"
-                onClick={handleCreateBackup}
-                disabled={creatingBackup}
-                style={{ background: "#059669" }}
-              >
-                <ShieldCheck size={14} />
-                {creatingBackup ? "Creating Snapshot..." : "Create Backup Snapshot Now"}
-              </button>
-            </div>
-
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px 14px", marginBottom: "16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", color: "#334155" }}>
-                <Clock size={16} color="#059669" />
-                <span>
-                  <strong>Schedule:</strong> Daily Automated Cron (Every 24h at 02:00 AM) • <strong>Retention:</strong> 30 Days Auto-Purge
-                </span>
-              </div>
-              <span style={{ background: "#ecfdf5", color: "#065f46", border: "1px solid #a7f3d0", fontSize: "11px", fontWeight: "700", padding: "2px 8px", borderRadius: "12px" }}>
-                Active & Protected
-              </span>
-            </div>
-
-            {loadingBackups ? (
-              <div style={{ textAlign: "center", padding: "20px", color: "#64748b", fontSize: "13px" }}>
-                Loading available backups...
-              </div>
-            ) : backupsList.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "24px", background: "#f8fafc", borderRadius: "8px", border: "1px dashed #cbd5e1", color: "#64748b", fontSize: "13px" }}>
-                No backup snapshots found. Click "Create Backup Snapshot Now" above to generate your first backup.
-              </div>
-            ) : (
-              <div className="backup-table-wrap" style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
-                  <thead>
-                    <tr style={{ background: "#f1f5f9", textAlign: "left", color: "#475569" }}>
-                      <th style={{ padding: "8px 10px", borderRadius: "6px 0 0 6px" }}>Backup Filename</th>
-                      <th style={{ padding: "8px 10px" }}>Timestamp</th>
-                      <th style={{ padding: "8px 10px" }}>Size</th>
-                      <th style={{ padding: "8px 10px", textAlign: "right", borderRadius: "0 6px 6px 0" }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {backupsList.map((b) => (
-                      <tr key={b.filename} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                        <td style={{ padding: "8px 10px", fontFamily: "monospace", fontWeight: "600", color: "#0f172a" }}>
-                          {b.filename}
-                        </td>
-                        <td style={{ padding: "8px 10px", color: "#64748b" }}>
-                          {b.createdAt ? new Date(b.createdAt).toLocaleString("en-IN") : "N/A"}
-                        </td>
-                        <td style={{ padding: "8px 10px", color: "#334155" }}>
-                          {b.sizeKb ? `${b.sizeKb} KB` : "—"}
-                        </td>
-                        <td style={{ padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
-                          <button
-                            type="button"
-                            className="seq-sync-btn"
-                            style={{ padding: "4px 8px", fontSize: "11px", marginRight: "6px" }}
-                            onClick={() => handleDownloadBackup(b.filename)}
-                            title="Download backup archive (.json.gz)"
-                          >
-                            <Download size={12} /> Download
-                          </button>
-                          <button
-                            type="button"
-                            className="seq-sync-btn"
-                            style={{ padding: "4px 8px", fontSize: "11px", background: "#dc2626" }}
-                            onClick={() => handleRestoreBackup(b.filename)}
-                            disabled={restoringBackup}
-                            title="Restore database to this snapshot"
-                          >
-                            <AlertTriangle size={12} /> Restore
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
 
           <button type="submit" className="save-settings-btn" disabled={saving}>

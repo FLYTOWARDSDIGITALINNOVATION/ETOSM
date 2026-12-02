@@ -408,45 +408,75 @@
   .product-detail-page {
     padding-top: 90px !important;
     padding-bottom: 30px !important;
+    overflow-x: clip !important;
+    width: 100% !important;
+  }
+
+  .detail-container {
+    padding: 0 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
 
   .detail-grid {
-    grid-template-columns: 1fr !important;
-    padding: 16px !important;
-    gap: 24px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 14px !important;
+    gap: 20px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .product-image-section,
+  .product-info-section {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
   }
 
   .main-image-container {
-    height: 300px !important;
+    height: 280px !important;
   }
 
   .detail-title {
-    font-size: 1.5rem !important;
+    font-size: 1.35rem !important;
+    line-height: 1.35 !important;
+    letter-spacing: -0.3px !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
   }
 
   .detail-price .price {
-    font-size: 1.8rem !important;
+    font-size: 1.75rem !important;
   }
 
   .action-buttons {
     flex-direction: column !important;
-    gap: 12px !important;
+    gap: 10px !important;
   }
 
   .place-order-btn,
   .add-to-cart-outline,
-  .buy-now-btn {
+  .buy-now-btn,
+  .download-pdf-btn {
     width: 100% !important;
     justify-content: center !important;
+    box-sizing: border-box !important;
   }
 
   .reviews-layout {
-    grid-template-columns: 1fr !important;
-    gap: 24px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 20px !important;
   }
 
   .review-section {
-    padding: 24px !important;
+    padding: 16px !important;
+    margin-top: 24px !important;
+  }
+
+  .review-form-card {
+    padding: 16px !important;
   }
 
   .size-options {
@@ -456,8 +486,12 @@
 
   .specifications-table th,
   .specifications-table td {
-    padding: 10px 12px !important;
-    font-size: 0.85rem !important;
+    padding: 9px 10px !important;
+    font-size: 0.8rem !important;
+  }
+
+  .spec-label {
+    width: 40% !important;
   }
 }
 
@@ -467,7 +501,7 @@
   }
 
   .detail-title {
-    font-size: 1.3rem !important;
+    font-size: 1.2rem !important;
   }
 
   .thumb-img {

@@ -28,8 +28,9 @@ import {
 } from "lucide-react";
 import jsPDF from "jspdf";
 import { generateEtosmCreditNotePdf, printEtosmCreditNotePdf } from "../utils/invoicePdfGenerator";
+import { fetchLiveStoreSettings, formatDocumentNumberFromSettings, getLocalStoreSettings } from "../utils/storeSettings";
 import AdminLayout from "./AdminLayout";
-import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
+import { clearAdminSectionCache, getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./CreditNotesPage.css";
 
 const CREDIT_REASONS = [
@@ -75,7 +76,6 @@ const CreditNotesPage = () => {
   // Modals
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingCN, setEditingCN] = useState(null);
-  const [revisionReason, setRevisionReason] = useState("");
   const [previewCN, setPreviewCN] = useState(null);
   const [statusModalCN, setStatusModalCN] = useState(null);
 
@@ -176,24 +176,29 @@ const CreditNotesPage = () => {
   const fetchNextNumber = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/admin/credit-notes/next-number`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
       });
       if (res.ok) {
         const data = await res.json();
-        return data.nextNumber;
+        if (data.nextNumber) return data.nextNumber;
       }
     } catch (err) {
       console.error("Error fetching next number:", err);
     }
-    const year = new Date().getFullYear();
-    return `CN-${year}-${String(creditNotes.length + 1).padStart(4, "0")}`;
+    const local = getLocalStoreSettings();
+    return formatDocumentNumberFromSettings(
+      local?.creditNotePrefix,
+      "CN",
+      Math.max(Number(local?.creditNoteSequence) || 1, creditNotes.length + 1),
+      local?.creditNotePadding
+    );
   };
 
   // Open Create Modal
   const handleOpenCreateModal = async () => {
     const nextNum = await fetchNextNumber();
     setEditingCN(null);
-    setRevisionReason("");
     setFormData({
       creditNoteNumber: nextNum,
       creditNoteDate: new Date().toISOString().split("T")[0],
@@ -232,7 +237,6 @@ const CreditNotesPage = () => {
   // Open Edit Modal (Reuses the full Issue Credit Note modal in authorised revision mode)
   const handleOpenEditModal = async (cn) => {
     setEditingCN(cn);
-    setRevisionReason("");
     const formattedDate = cn.creditNoteDate
       ? new Date(cn.creditNoteDate).toISOString().split("T")[0]
       : new Date().toISOString().split("T")[0];
@@ -242,7 +246,7 @@ const CreditNotesPage = () => {
           name: it.name || "",
           description: it.description || "",
           sku: it.sku || "",
-          quantity: Math.max(1, Number(it.quantity) || 1),
+          quantity: it.quantity !== undefined && it.quantity !== null && it.quantity !== "" ? Math.max(0, Number(it.quantity) || 0) : 1,
           unitPrice: Math.max(0, Number(it.unitPrice) || 0),
           gstPercent: Number(it.gstPercent) >= 0 ? Number(it.gstPercent) : 18
         }))
@@ -447,7 +451,7 @@ const CreditNotesPage = () => {
     let totalTax = 0;
 
     const computedItems = formData.items.map((i) => {
-      const qty = Number(i.quantity) || 1;
+      const qty = i.quantity === "" || i.quantity === null || i.quantity === undefined ? 0 : Math.max(0, Number(i.quantity) || 0);
       const unit = Number(i.unitPrice) || 0;
       const taxable = qty * unit;
       const rate = Number(i.gstPercent) || 0;
@@ -497,8 +501,8 @@ const CreditNotesPage = () => {
       showToast("Please enter customer name", "error");
       return;
     }
-    if (formData.items.some((i) => !i.name.trim() || Number(i.unitPrice) <= 0)) {
-      showToast("Please provide valid product name and price for all items", "error");
+    if (formData.items.some((i) => !i.name.trim() || i.unitPrice === "" || i.unitPrice === null || i.unitPrice === undefined || Number(i.unitPrice) < 0 || isNaN(Number(i.unitPrice)))) {
+      showToast("Please provide valid product name and non-negative price for all items", "error");
       return;
     }
 
@@ -524,11 +528,6 @@ const CreditNotesPage = () => {
       }
     }
 
-    if (editingCN && !revisionReason.trim()) {
-      showToast("Mandatory: Please provide a revision reason for statutory audit trail.", "error");
-      return;
-    }
-
     setSubmitting(true);
     try {
       const payload = {
@@ -540,7 +539,7 @@ const CreditNotesPage = () => {
         sgstTotal: calculations.sgstTotal,
         igstTotal: calculations.igstTotal,
         totalCreditAmount: calculations.totalCreditAmount,
-        ...(editingCN ? { revisionReason: revisionReason.trim() } : {})
+        ...(editingCN ? { revisionReason: "Credit note updated" } : {})
       };
 
       const isEdit = Boolean(editingCN);
@@ -567,8 +566,9 @@ const CreditNotesPage = () => {
       );
       setCreateModalOpen(false);
       setEditingCN(null);
-      setRevisionReason("");
       fetchCreditNotes();
+      fetchLiveStoreSettings();
+      clearAdminSectionCache("billing_reports");
     } catch (err) {
       console.error("Save CN error:", err);
       showToast(err.message || "Failed to save credit note", "error");
@@ -593,6 +593,7 @@ const CreditNotesPage = () => {
         showToast(`Credit note #${cn.creditNoteNumber} updated to "${newStatus}"`);
         setStatusModalCN(null);
         fetchCreditNotes();
+        clearAdminSectionCache("billing_reports");
       } else {
         throw new Error("Failed to update status");
       }
@@ -620,6 +621,7 @@ const CreditNotesPage = () => {
       if (res.ok) {
         showToast(`Credit Note #${cn.creditNoteNumber} deleted`);
         fetchCreditNotes();
+        clearAdminSectionCache("billing_reports");
         if (previewCN && previewCN._id === cn._id) setPreviewCN(null);
       } else {
         showToast(data.message || "Failed to delete credit note", "error");
@@ -707,7 +709,21 @@ const CreditNotesPage = () => {
     ];
 
     const rows = [headers.join(",")];
+    const totals = {
+      subtotal: 0,
+      totalTax: 0,
+      totalCreditAmount: 0
+    };
+
     filteredCreditNotes.forEach((cn) => {
+      const subVal = Number(cn.subtotal || 0);
+      const taxVal = Number(cn.totalTax || 0);
+      const creditVal = Number(cn.totalCreditAmount || 0);
+
+      totals.subtotal += subVal;
+      totals.totalTax += taxVal;
+      totals.totalCreditAmount += creditVal;
+
       rows.push([
         `"${cn.creditNoteNumber}"`,
         `"${cn.creditNoteDate ? new Date(cn.creditNoteDate).toLocaleDateString("en-IN") : ""}"`,
@@ -715,17 +731,33 @@ const CreditNotesPage = () => {
         `"${(cn.customerCompany || "").replace(/"/g, '""')}"`,
         `"${cn.customerPhone || ""}"`,
         `"${cn.invoiceNumber || ""}"`,
-        `"${cn.reason || ""}"`,
-        Number(cn.subtotal || 0).toFixed(2),
-        Number(cn.totalTax || 0).toFixed(2),
-        Number(cn.totalCreditAmount || 0).toFixed(2),
+        `"${(cn.reason || "").replace(/"/g, '""')}"`,
+        subVal.toFixed(2),
+        taxVal.toFixed(2),
+        creditVal.toFixed(2),
         `"${cn.status || "Issued"}"`,
         `"${cn.refundMode || ""}"`,
-        `"${cn.refundReference || ""}"`
+        `"${(cn.refundReference || "").replace(/"/g, '""')}"`
       ].join(","));
     });
 
-    const csvContent = rows.join("\n");
+    rows.push([
+      `"GRAND TOTAL"`,
+      `""`,
+      `""`,
+      `""`,
+      `""`,
+      `""`,
+      `""`,
+      totals.subtotal.toFixed(2),
+      totals.totalTax.toFixed(2),
+      totals.totalCreditAmount.toFixed(2),
+      `""`,
+      `""`,
+      `""`
+    ].join(","));
+
+    const csvContent = `\uFEFF${rows.join("\r\n")}`;
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -1204,8 +1236,9 @@ const CreditNotesPage = () => {
                     </thead>
                     <tbody>
                       {formData.items.map((item, idx) => {
+                        const qtyNum = item.quantity === "" || item.quantity === null || item.quantity === undefined ? 0 : Math.max(0, Number(item.quantity) || 0);
                         const rowTotal =
-                          (Number(item.quantity) || 1) *
+                          qtyNum *
                           (Number(item.unitPrice) || 0) *
                           (1 + (Number(item.gstPercent) || 0) / 100);
 
@@ -1224,11 +1257,14 @@ const CreditNotesPage = () => {
                             <td>
                               <input
                                 type="number"
-                                min="1"
+                                min="0"
                                 max={item.maxEligibleQty !== undefined ? item.maxEligibleQty : undefined}
                                 className={`item-inp center ${item.maxEligibleQty !== undefined && item.quantity > item.maxEligibleQty ? "over-credit-error" : ""}`}
-                                value={item.quantity}
-                                onChange={(e) => handleItemChange(idx, "quantity", Math.max(1, Number(e.target.value)))}
+                                value={item.quantity === 0 ? "0" : (item.quantity ?? "")}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  handleItemChange(idx, "quantity", val === "" ? "" : Math.max(0, Number(val)));
+                                }}
                               />
                               {item.maxEligibleQty !== undefined && (
                                 <div style={{ fontSize: "10px", color: "#64748b", marginTop: "2px", textAlign: "center" }} title={`Invoiced: ${item.originalQty || item.quantity}, Credited: ${item.alreadyCreditedQty || 0}`}>
@@ -1329,19 +1365,6 @@ const CreditNotesPage = () => {
                               <option value="Cheque">Cheque</option>
                             </select>
                           </div>
-                        </div>
-                        <div className="cn-form-group mt-12">
-                          <label style={{ color: "#b45309", fontWeight: "700" }}>
-                            Mandatory Revision Reason (Auditor Audit Trail) *
-                          </label>
-                          <input
-                            type="text"
-                            value={revisionReason}
-                            onChange={(e) => setRevisionReason(e.target.value)}
-                            placeholder="e.g. Corrected returned item quantity / tax / buyer GSTIN"
-                            style={{ borderColor: "#f59e0b", background: "#fffdf5" }}
-                            required
-                          />
                         </div>
                       </>
                     )}

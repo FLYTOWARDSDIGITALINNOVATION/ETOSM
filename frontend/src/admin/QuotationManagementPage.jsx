@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import AdminLayout from "./AdminLayout";
 import { generateEtosmQuotationPdf, printEtosmQuotationPdf } from "../utils/invoicePdfGenerator";
+import { fetchLiveStoreSettings, getLocalStoreSettings, resolveBankDetails } from "../utils/storeSettings";
 import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import { GST_STATES, detectPlaceOfSupply, isInterStateSupply } from "../utils/gstStates";
 import "./QuotationManagementPage.css";
@@ -164,6 +165,7 @@ const QuotationManagementPage = () => {
   const [catalogSearch, setCatalogSearch] = useState("");
   const [catalogStatusFilter, setCatalogStatusFilter] = useState("all"); // "all" | "published" | "unpublished"
   const [showCatalogModal, setShowCatalogModal] = useState(false);
+  const [bankSettings, setBankSettings] = useState(() => resolveBankDetails());
 
   // Verify Auth
   useEffect(() => {
@@ -174,6 +176,9 @@ const QuotationManagementPage = () => {
     }
     fetchQuotations();
     fetchProductsAndCustomers();
+    fetchLiveStoreSettings().then((sData) => {
+      setBankSettings(resolveBankDetails(null, sData));
+    });
   }, [statusFilter, sortBy]);
 
   // Fetch Quotations
@@ -265,17 +270,32 @@ const QuotationManagementPage = () => {
   const fetchNextQuotationNumber = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/admin/quotations/next-number`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
       });
       if (res.ok) {
         const data = await res.json();
-        return data.nextNumber;
+        if (data.nextNumber) return data.nextNumber;
       }
     } catch (err) {
       console.error("Failed to generate quotation number:", err);
     }
-    const year = new Date().getFullYear();
-    return `QT-${year}-${String(quotations.length + 1).padStart(4, "0")}`;
+    const local = getLocalStoreSettings();
+    if (local?.quotationNumber) return local.quotationNumber;
+    const now = new Date();
+    const yr = now.getFullYear();
+    const fyStart = now.getMonth() >= 3 ? yr : yr - 1;
+    const fy = `${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
+    const pfx = (local?.quotationPrefix || "QT")
+      .trim()
+      .toUpperCase()
+      .replace(/\{YYYY\}/g, String(yr))
+      .replace(/\{YY\}/g, String(yr).slice(-2))
+      .replace(/\{FY\}/g, fy)
+      .replace(/[-/\s]+$/g, "") || "QT";
+    const seq = Math.max(Number(local?.quotationSequence) || 1, quotations.length + 1);
+    const pad = Number(local?.quotationPadding) || 4;
+    return `${pfx}-${String(seq).padStart(pad, "0")}`;
   };
 
   // Open Builder to Create New
@@ -418,6 +438,12 @@ const QuotationManagementPage = () => {
     if (location.state?.customer) {
       setViewMode("builder");
       handleSelectCustomer(location.state.customer);
+      fetchNextQuotationNumber().then((nextNum) => {
+        setFormData((prev) => ({
+          ...prev,
+          quotationNumber: prev.quotationNumber || nextNum
+        }));
+      });
     }
   }, [location.state]);
 
@@ -678,7 +704,8 @@ const QuotationManagementPage = () => {
         shippingCharges: calculations.shippingCharges,
         roundOff: calculations.roundOff,
         grandTotal: calculations.grandTotal,
-        notes: formData.notes
+        notes: formData.notes,
+        bankDetails: resolveBankDetails(null, bankSettings)
       };
 
       let res;
@@ -2117,6 +2144,10 @@ const QuotationManagementPage = () => {
                     <Download size={15} />
                     <span>Download A4 PDF</span>
                   </button>
+                  <button className="q-btn secondary" onClick={() => printEtosmQuotationPdf(previewQuotation)}>
+                    <Printer size={15} />
+                    <span>Print</span>
+                  </button>
                   {previewQuotation.status !== "Converted to Invoice" && previewQuotation._id && (
                     <button
                       className="q-btn secondary"
@@ -2210,6 +2241,20 @@ const QuotationManagementPage = () => {
                   <div className="sheet-terms-box">
                     <h4>TERMS & CONDITIONS:</h4>
                     <p style={{ whiteSpace: "pre-line" }}>{previewQuotation.notes || "Standard commercial terms apply."}</p>
+                    {(() => {
+                      const previewBank = resolveBankDetails(previewQuotation.bankDetails, bankSettings);
+                      return (
+                        <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px dashed #cbd5e1" }}>
+                          <h4 style={{ marginBottom: "6px" }}>BANK DETAILS FOR NEFT / RTGS / UPI:</h4>
+                          <p style={{ margin: "2px 0", fontSize: "0.82rem", color: "#334155" }}>
+                            <strong>Bank:</strong> {previewBank.bankName} &nbsp;|&nbsp; <strong>A/c No:</strong> {previewBank.accountNumber}
+                          </p>
+                          <p style={{ margin: "2px 0", fontSize: "0.82rem", color: "#334155" }}>
+                            <strong>IFSC:</strong> {previewBank.ifscCode}{previewBank.branch ? <> &nbsp;|&nbsp; <strong>Branch:</strong> {previewBank.branch}</> : null} &nbsp;|&nbsp; <strong>UPI ID:</strong> {previewBank.upiId}
+                          </p>
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="sheet-totals-box">
                     <div className="st-row">

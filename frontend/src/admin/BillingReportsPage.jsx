@@ -148,7 +148,8 @@ const BillingReportsPage = () => {
       }
 
       const res = await fetch(`${API_BASE_URL}/admin/billing-reports?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
       });
 
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
@@ -325,12 +326,29 @@ const BillingReportsPage = () => {
       ];
 
       const rows = [headers.map(csvEscape).join(",")];
+      const totals = {
+        taxable: 0,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        totalTax: 0,
+        roundOff: 0,
+        gross: 0,
+        creditedTaxable: 0,
+        creditedTax: 0,
+        creditedGross: 0,
+        netTaxable: 0,
+        netTax: 0,
+        netGross: 0
+      };
+
       list.forEach((inv) => {
         const taxableVal = Number(inv.taxableValue ?? inv.taxableSubtotal ?? 0);
         const cgstVal = Number(inv.cgst ?? inv.cgstTotal ?? 0);
         const sgstVal = Number(inv.sgst ?? inv.sgstTotal ?? 0);
         const igstVal = Number(inv.igst ?? inv.igstTotal ?? 0);
         const totalTaxVal = Number(inv.totalTax ?? cgstVal + sgstVal + igstVal);
+        const roundOffVal = Number(inv.roundOff || 0);
         const grossVal = Number(inv.grossTotal ?? inv.grandTotal ?? 0);
         const creditedTaxableVal = Number(inv.creditedTaxable ?? inv.totalCreditedTaxable ?? 0);
         const creditedTaxVal = Number(inv.creditedTax ?? inv.totalCreditedTax ?? 0);
@@ -338,6 +356,20 @@ const BillingReportsPage = () => {
         const netTaxableVal = Number(inv.netTaxableSales ?? inv.netTaxable ?? (taxableVal - creditedTaxableVal));
         const netTaxVal = Number(inv.netTaxAdjusted ?? inv.netTax ?? (totalTaxVal - creditedTaxVal));
         const netGrossVal = Number(inv.netAuditedSales ?? inv.netGross ?? (grossVal - creditedGrossVal));
+
+        totals.taxable += taxableVal;
+        totals.cgst += cgstVal;
+        totals.sgst += sgstVal;
+        totals.igst += igstVal;
+        totals.totalTax += totalTaxVal;
+        totals.roundOff += roundOffVal;
+        totals.gross += grossVal;
+        totals.creditedTaxable += creditedTaxableVal;
+        totals.creditedTax += creditedTaxVal;
+        totals.creditedGross += creditedGrossVal;
+        totals.netTaxable += netTaxableVal;
+        totals.netTax += netTaxVal;
+        totals.netGross += netGrossVal;
 
         rows.push([
           excelText(inv.invoiceNumber || ""),
@@ -352,7 +384,7 @@ const BillingReportsPage = () => {
           sgstVal.toFixed(2),
           igstVal.toFixed(2),
           totalTaxVal.toFixed(2),
-          Number(inv.roundOff || 0).toFixed(2),
+          roundOffVal.toFixed(2),
           grossVal.toFixed(2),
           csvEscape(inv.documentStatus || "Issued"),
           csvEscape(inv.paymentStatus || "Paid"),
@@ -365,6 +397,32 @@ const BillingReportsPage = () => {
           netGrossVal.toFixed(2)
         ].join(","));
       });
+
+      rows.push([
+        csvEscape("GRAND TOTAL"),
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        totals.taxable.toFixed(2),
+        totals.cgst.toFixed(2),
+        totals.sgst.toFixed(2),
+        totals.igst.toFixed(2),
+        totals.totalTax.toFixed(2),
+        totals.roundOff.toFixed(2),
+        totals.gross.toFixed(2),
+        "",
+        "",
+        "",
+        totals.creditedTaxable.toFixed(2),
+        totals.creditedTax.toFixed(2),
+        totals.creditedGross.toFixed(2),
+        totals.netTaxable.toFixed(2),
+        totals.netTax.toFixed(2),
+        totals.netGross.toFixed(2)
+      ].join(","));
 
       const csvContent = `\uFEFF${rows.join("\r\n")}`;
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -411,7 +469,30 @@ const BillingReportsPage = () => {
     ];
 
     const rows = [headers.join(",")];
+    const totals = {
+      subtotal: 0,
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      totalTax: 0,
+      totalCreditAmount: 0
+    };
+
     list.forEach((cn) => {
+      const subVal = Number(cn.subtotal || 0);
+      const cgstVal = Number(cn.cgstTotal || 0);
+      const sgstVal = Number(cn.sgstTotal || 0);
+      const igstVal = Number(cn.igstTotal || 0);
+      const taxVal = Number(cn.totalTax || 0);
+      const creditVal = Number(cn.totalCreditAmount || 0);
+
+      totals.subtotal += subVal;
+      totals.cgst += cgstVal;
+      totals.sgst += sgstVal;
+      totals.igst += igstVal;
+      totals.totalTax += taxVal;
+      totals.totalCreditAmount += creditVal;
+
       rows.push([
         `"${cn.creditNoteNumber}"`,
         `"${cn.creditNoteDate ? new Date(cn.creditNoteDate).toLocaleDateString("en-IN") : "N/A"}"`,
@@ -420,19 +501,38 @@ const BillingReportsPage = () => {
         `"${cn.customerGstin || ""}"`,
         `"${(cn.placeOfSupply || "").replace(/"/g, '""')}"`,
         `"${(cn.reason || "").replace(/"/g, '""')}"`,
-        Number(cn.subtotal || 0).toFixed(2),
-        Number(cn.cgstTotal || 0).toFixed(2),
-        Number(cn.sgstTotal || 0).toFixed(2),
-        Number(cn.igstTotal || 0).toFixed(2),
-        Number(cn.totalTax || 0).toFixed(2),
-        Number(cn.totalCreditAmount || 0).toFixed(2),
+        subVal.toFixed(2),
+        cgstVal.toFixed(2),
+        sgstVal.toFixed(2),
+        igstVal.toFixed(2),
+        taxVal.toFixed(2),
+        creditVal.toFixed(2),
         `"${cn.status || "Issued"}"`,
         `"${cn.refundMode || ""}"`,
         `"${(cn.refundReference || "").replace(/"/g, '""')}"`
       ].join(","));
     });
 
-    const csvContent = rows.join("\n");
+    rows.push([
+      `"GRAND TOTAL"`,
+      `""`,
+      `""`,
+      `""`,
+      `""`,
+      `""`,
+      `""`,
+      totals.subtotal.toFixed(2),
+      totals.cgst.toFixed(2),
+      totals.sgst.toFixed(2),
+      totals.igst.toFixed(2),
+      totals.totalTax.toFixed(2),
+      totals.totalCreditAmount.toFixed(2),
+      `""`,
+      `""`,
+      `""`
+    ].join(","));
+
+    const csvContent = `\uFEFF${rows.join("\r\n")}`;
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -948,6 +1048,11 @@ const BillingReportsPage = () => {
               </div>
             </div>
             <h2 className="kpi-number">₹{Number(s.totalTax || 0).toLocaleString("en-IN")}</h2>
+            {Number(s.creditedTaxTotal) > 0 && (
+              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "-4px", marginBottom: "4px" }}>
+                Gross: ₹{Number(s.grossTotalTax || 0).toLocaleString("en-IN")} • CN Reversed: -₹{Number(s.creditedTaxTotal || 0).toLocaleString("en-IN")}
+              </div>
+            )}
             <div className="kpi-bottom-detail tax-splits">
               <span>CGST: ₹{Number(s.cgstTotal || 0).toLocaleString("en-IN")}</span>
               <span>SGST: ₹{Number(s.sgstTotal || 0).toLocaleString("en-IN")}</span>

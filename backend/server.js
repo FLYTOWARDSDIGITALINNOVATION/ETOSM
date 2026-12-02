@@ -492,8 +492,7 @@ async function migrateProductIds() {
       $or: [
         { productId: { $exists: false } },
         { productId: "" },
-        { productId: null },
-        { productId: { $regex: /^PRD-/i } }
+        { productId: null }
       ]
     });
     for (let product of products) {
@@ -834,14 +833,37 @@ const settingsSchema = new mongoose.Schema({
   quotationPrefix: { type: String, default: "QT" },
   quotationSequence: { type: Number, default: 1 },
   quotationPadding: { type: Number, default: 4 },
+  quotationNumber: { type: String, default: "QT-0001" },
   expressShippingPrice: { type: Number, default: 190 },
   standardShippingPrice: { type: Number, default: 80 },
   bankName: { type: String, default: "INDIAN BANK" },
   accountNumber: { type: String, default: "7776386819" },
   ifscCode: { type: String, default: "IDIB000T038" },
+  bankBranch: { type: String, default: "" },
   upiId: { type: String, default: "etosm@indianbk" }
 }, { strict: false });
 const Settings = mongoose.model("Settings", settingsSchema);
+
+async function getSettingsBankDetails() {
+  try {
+    const settings = await Settings.findOne().lean();
+    return {
+      bankName: settings?.bankName || "INDIAN BANK",
+      accountNumber: settings?.accountNumber || "7776386819",
+      ifscCode: settings?.ifscCode || "IDIB000T038",
+      branch: settings?.bankBranch || "",
+      upiId: settings?.upiId || "etosm@indianbk"
+    };
+  } catch (err) {
+    return {
+      bankName: "INDIAN BANK",
+      accountNumber: "7776386819",
+      ifscCode: "IDIB000T038",
+      branch: "",
+      upiId: "etosm@indianbk"
+    };
+  }
+}
 
 // QUOTATION / BILLING SCHEMA (Admin Module 5: Quotation Management)
 const quotationSchema = new mongoose.Schema({
@@ -925,11 +947,11 @@ const quotationSchema = new mongoose.Schema({
   },
   termsAndConditions: { type: String, default: "" },
   bankDetails: {
-    bankName: { type: String, default: "State Bank of India" },
-    accountNumber: { type: String, default: "38920192837" },
-    ifscCode: { type: String, default: "SBIN0001234" },
-    branch: { type: String, default: "Coimbatore Main Branch" },
-    upiId: { type: String, default: "etosm@sbi" }
+    bankName: { type: String, default: "INDIAN BANK" },
+    accountNumber: { type: String, default: "7776386819" },
+    ifscCode: { type: String, default: "IDIB000T038" },
+    branch: { type: String, default: "" },
+    upiId: { type: String, default: "etosm@indianbk" }
   },
   preparedBy: { type: String, default: "Sales & Tech Support" },
   createdAt: { type: Date, default: Date.now }
@@ -1048,11 +1070,11 @@ const invoiceSchema = new mongoose.Schema({
   grandTotal: { type: Number, required: true },
   notes: { type: String, default: "1. Goods once sold will not be taken back or exchanged.\n2. Warranty terms as per standard manufacturer policy.\n3. Subject to local jurisdiction." },
   bankDetails: {
-    bankName: { type: String, default: "State Bank of India" },
-    accountNumber: { type: String, default: "38920192837" },
-    ifscCode: { type: String, default: "SBIN0001234" },
-    branch: { type: String, default: "Coimbatore Main Branch" },
-    upiId: { type: String, default: "etosm@sbi" }
+    bankName: { type: String, default: "INDIAN BANK" },
+    accountNumber: { type: String, default: "7776386819" },
+    ifscCode: { type: String, default: "IDIB000T038" },
+    branch: { type: String, default: "" },
+    upiId: { type: String, default: "etosm@indianbk" }
   },
   createdAt: { type: Date, default: Date.now }
 });
@@ -1511,7 +1533,8 @@ async function generateNextDocumentNumber({
   sequenceKey,
   paddingKey,
   defaultPrefix,
-  increment = false
+  increment = false,
+  syncToMax = false
 }) {
   let settings = await Settings.findOne();
   if (!settings) {
@@ -1523,25 +1546,28 @@ async function generateNextDocumentNumber({
   const padding = Math.max(1, Math.min(10, Number(settings[paddingKey]) || 4));
   const configuredSeq = Math.max(1, Number(settings[sequenceKey]) || 1);
 
-  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`^${escapedPrefix}-(\\d+)$`, "i");
-  const existingDocs = await model.find({ [numberField]: regex }, { [numberField]: 1 }).lean();
+  let effectiveSeq = configuredSeq;
+  if (syncToMax) {
+    const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`^${escapedPrefix}-(\\d+)$`, "i");
+    const existingDocs = await model.find({ [numberField]: regex }, { [numberField]: 1 }).lean();
 
-  let maxFoundSeq = 0;
-  for (const doc of existingDocs) {
-    const val = doc && doc[numberField];
-    if (val) {
-      const match = String(val).match(regex);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (!isNaN(num) && num > maxFoundSeq) {
-          maxFoundSeq = num;
+    let maxFoundSeq = 0;
+    for (const doc of existingDocs) {
+      const val = doc && doc[numberField];
+      if (val) {
+        const match = String(val).match(regex);
+        if (match && match[1]) {
+          const num = parseInt(match[1], 10);
+          if (!isNaN(num) && num > maxFoundSeq) {
+            maxFoundSeq = num;
+          }
         }
       }
     }
+    effectiveSeq = Math.max(configuredSeq, maxFoundSeq + 1);
   }
 
-  let effectiveSeq = Math.max(configuredSeq, maxFoundSeq + 1);
   let candidateNumber = `${prefix}-${String(effectiveSeq).padStart(padding, "0")}`;
 
   while (await model.exists({ [numberField]: candidateNumber })) {
@@ -1567,7 +1593,7 @@ async function generateNextDocumentNumber({
   };
 }
 
-function getNextInvoiceNumber(increment = false) {
+function getNextInvoiceNumber(increment = false, syncToMax = false) {
   return generateNextDocumentNumber({
     model: Invoice,
     numberField: "invoiceNumber",
@@ -1575,11 +1601,12 @@ function getNextInvoiceNumber(increment = false) {
     sequenceKey: "invoiceSequence",
     paddingKey: "invoicePadding",
     defaultPrefix: "INV",
-    increment
+    increment,
+    syncToMax
   });
 }
 
-function getNextCreditNoteNumber(increment = false) {
+function getNextCreditNoteNumber(increment = false, syncToMax = false) {
   return generateNextDocumentNumber({
     model: CreditNote,
     numberField: "creditNoteNumber",
@@ -1587,20 +1614,71 @@ function getNextCreditNoteNumber(increment = false) {
     sequenceKey: "creditNoteSequence",
     paddingKey: "creditNotePadding",
     defaultPrefix: "CN",
-    increment
+    increment,
+    syncToMax
   });
 }
 
-function getNextQuotationNumber(increment = false) {
-  return generateNextDocumentNumber({
-    model: Quotation,
-    numberField: "quotationNumber",
-    prefixKey: "quotationPrefix",
-    sequenceKey: "quotationSequence",
-    paddingKey: "quotationPadding",
-    defaultPrefix: "QT",
-    increment
-  });
+function parseQuotationNumberPattern(rawValue) {
+  const cleaned = String(rawValue || "QT-0001").trim();
+  const match = cleaned.match(/^(.*?)([-/]?)(\d+)$/);
+  if (match) {
+    const rawPrefix = (match[1] || "QT").trim();
+    const sep = match[2] || (rawPrefix ? "-" : "");
+    const digits = match[3];
+    const seq = Math.max(1, parseInt(digits, 10) || 1);
+    const padding = Math.max(1, Math.min(10, digits.length));
+    return { prefix: rawPrefix, sep, sequence: seq, padding };
+  }
+  return { prefix: cleaned || "QT", sep: "-", sequence: 1, padding: 4 };
+}
+
+async function getNextQuotationNumber(increment = false) {
+  let settings = await Settings.findOne();
+  if (!settings) {
+    settings = await Settings.create({});
+  }
+
+  const configuredNumber =
+    (settings.quotationNumber && String(settings.quotationNumber).trim()) ||
+    `${resolveDocumentPrefix(settings.quotationPrefix, "QT")}-${String(Math.max(1, Number(settings.quotationSequence) || 1)).padStart(Math.max(1, Math.min(10, Number(settings.quotationPadding) || 4)), "0")}`;
+
+  const parsed = parseQuotationNumberPattern(configuredNumber);
+  let effectiveSeq = parsed.sequence;
+  const formatCandidate = (seqNum) =>
+    `${parsed.prefix}${parsed.sep}${String(seqNum).padStart(parsed.padding, "0")}`;
+
+  let candidateNumber = formatCandidate(effectiveSeq);
+  while (await Quotation.exists({ quotationNumber: candidateNumber })) {
+    effectiveSeq++;
+    candidateNumber = formatCandidate(effectiveSeq);
+  }
+
+  if (increment) {
+    const nextSeq = effectiveSeq + 1;
+    const nextStoredNumber = formatCandidate(nextSeq);
+    await Settings.findOneAndUpdate(
+      {},
+      {
+        $set: {
+          quotationPrefix: parsed.prefix || "QT",
+          quotationSequence: nextSeq,
+          quotationPadding: parsed.padding,
+          quotationNumber: nextStoredNumber
+        }
+      },
+      { upsert: true }
+    );
+  }
+
+  return {
+    nextNumber: candidateNumber,
+    sequence: effectiveSeq,
+    prefix: parsed.prefix,
+    rawPrefix: parsed.prefix,
+    padding: parsed.padding,
+    year: new Date().getFullYear()
+  };
 }
 
 // SETTINGS
@@ -1637,6 +1715,14 @@ app.put("/admin/settings", verifyAdmin, async (req, res) => {
     if (updateData.quotationPadding !== undefined) {
       updateData.quotationPadding = Math.max(1, Math.min(10, Number(updateData.quotationPadding) || 4));
     }
+    if (updateData.quotationNumber !== undefined) {
+      const cleanedQt = String(updateData.quotationNumber || "QT-0001").trim() || "QT-0001";
+      const parsedQt = parseQuotationNumberPattern(cleanedQt);
+      updateData.quotationNumber = cleanedQt;
+      updateData.quotationPrefix = parsedQt.prefix || "QT";
+      updateData.quotationSequence = parsedQt.sequence;
+      updateData.quotationPadding = parsedQt.padding;
+    }
 
     let settings = await Settings.findOneAndUpdate(
       {},
@@ -1653,9 +1739,18 @@ app.put("/admin/settings", verifyAdmin, async (req, res) => {
 app.post("/admin/settings/sync-sequences", verifyAdmin, async (req, res) => {
   try {
     await normalizeInvoiceNumbers();
-    const nextInv = await getNextInvoiceNumber(false);
-    const nextCN = await getNextCreditNoteNumber(false);
-    const nextQt = await getNextQuotationNumber(false);
+    const nextInv = await getNextInvoiceNumber(false, true);
+    const nextCN = await getNextCreditNoteNumber(false, true);
+    const nextQt = await generateNextDocumentNumber({
+      model: Quotation,
+      numberField: "quotationNumber",
+      prefixKey: "quotationPrefix",
+      sequenceKey: "quotationSequence",
+      paddingKey: "quotationPadding",
+      defaultPrefix: "QT",
+      increment: false,
+      syncToMax: true
+    });
 
     const settings = await Settings.findOneAndUpdate(
       {},
@@ -1663,7 +1758,8 @@ app.post("/admin/settings/sync-sequences", verifyAdmin, async (req, res) => {
         $set: {
           invoiceSequence: nextInv.sequence,
           creditNoteSequence: nextCN.sequence,
-          quotationSequence: nextQt.sequence
+          quotationSequence: nextQt.sequence,
+          quotationNumber: nextQt.nextNumber
         }
       },
       { new: true, upsert: true }
@@ -2487,11 +2583,13 @@ app.post("/admin/quotations", verifyAdmin, async (req, res) => {
       }
     }
 
+    const settingsBank = await getSettingsBankDetails();
     const quotation = await Quotation.create({
       ...req.body,
       quotationNumber: qNum,
       docNumber: qNum,
-      status: req.body.status || "Pending"
+      status: req.body.status || "Pending",
+      bankDetails: req.body.bankDetails || settingsBank
     });
     res.status(201).json(quotation);
   } catch (err) {
@@ -2678,6 +2776,7 @@ app.post("/admin/quotations/:id/convert-to-invoice", verifyAdmin, async (req, re
       : new Date(Date.now() + daysToAdd * 24 * 60 * 60 * 1000);
 
     // Create Invoice from Quotation Data
+    const settingsBank = await getSettingsBankDetails();
     const newInvoice = await Invoice.create({
       invoiceNumber: nextInvoiceNum,
       invoiceDate: new Date(),
@@ -2723,13 +2822,7 @@ app.post("/admin/quotations/:id/convert-to-invoice", verifyAdmin, async (req, re
       roundOff: quotation.roundOff || 0,
       grandTotal: grandTotal,
       notes: `Converted from Quotation #${quotation.quotationNumber || quotation.docNumber}.\n${quotation.notes || ""}`,
-      bankDetails: quotation.bankDetails || {
-        bankName: "State Bank of India",
-        accountNumber: "38920192837",
-        ifscCode: "SBIN0001234",
-        branch: "Coimbatore Main Branch",
-        upiId: "etosm@sbi"
-      }
+      bankDetails: settingsBank
     });
 
     // Mark Quotation as Converted
@@ -2933,8 +3026,10 @@ app.post("/admin/invoices", verifyAdmin, async (req, res) => {
 
     const finalInterState = isInterStateSupply(finalPos);
 
+    const settingsBank = await getSettingsBankDetails();
     const newInvoice = await Invoice.create({
       ...req.body,
+      bankDetails: req.body.bankDetails || settingsBank,
       invoiceNumber: invNum,
       placeOfSupply: finalPos,
       isInterState: finalInterState,
@@ -3001,6 +3096,7 @@ app.get("/admin/invoices", verifyAdmin, async (req, res) => {
 app.get("/admin/invoices/paid", verifyAdmin, async (req, res) => {
   try {
     const { search, paymentMode, dateFilter, startDate, endDate, sort } = req.query;
+    const settingsBank = await getSettingsBankDetails();
 
     // 1. Fetch from Invoice collection where paymentStatus is "Paid"
     const invQuery = { paymentStatus: "Paid" };
@@ -3156,13 +3252,7 @@ app.get("/admin/invoices/paid", verifyAdmin, async (req, res) => {
           roundOff: 0,
           grandTotal: Math.round(total),
           notes: "Auto-synced from verified customer order transaction.",
-          bankDetails: {
-            bankName: "State Bank of India",
-            accountNumber: "38920192837",
-            ifscCode: "SBIN0001234",
-            branch: "Coimbatore Main Branch",
-            upiId: "etosm@sbi"
-          },
+          bankDetails: settingsBank,
           createdAt: o.createdAt || new Date()
         };
       });
@@ -4243,11 +4333,14 @@ app.get("/admin/billing-reports", verifyAdmin, async (req, res) => {
     const collectionEfficiency = totalSales > 0 ? Number(((totalPaid / totalSales) * 100).toFixed(1)) : 0;
 
     // Fetch Credit Notes for the same period (BUG-016, BUG-017, BUG-018)
-    const cnFilter = { status: { $ne: "Cancelled" } };
+    const cnFilter = { status: { $nin: ["Cancelled", "Draft"] } };
     if (queryStartDate && queryEndDate) {
-      cnFilter.creditNoteDate = { $gte: queryStartDate, $lte: queryEndDate };
+      cnFilter.$or = [
+        { creditNoteDate: { $gte: queryStartDate, $lte: queryEndDate } },
+        { creditNoteDate: { $exists: false }, createdAt: { $gte: queryStartDate, $lte: queryEndDate } }
+      ];
     }
-    const periodCreditNotes = await CreditNote.find(cnFilter).sort({ creditNoteDate: -1 }).lean();
+    const periodCreditNotes = await CreditNote.find(cnFilter).sort({ creditNoteDate: -1, createdAt: -1 }).lean();
 
     // 1. SKU-Wise Sales Aggregation (BUG-017)
     const skuMap = {};
@@ -4280,7 +4373,7 @@ app.get("/admin/billing-reports", verifyAdmin, async (req, res) => {
     periodCreditNotes.forEach((cn) => {
       (cn.items || []).forEach((ci) => {
         const skuKey = (ci.sku || ci.productId || ci.name || "UNSPECIFIED").trim().toUpperCase();
-        const q = Number(ci.quantity) || 1;
+        const q = ci.quantity !== undefined && ci.quantity !== null && ci.quantity !== "" ? Math.max(0, Number(ci.quantity) || 0) : 1;
         const taxVal = Number(ci.taxableAmount) || (q * (Number(ci.unitPrice) || 0));
         if (skuMap[skuKey]) {
           skuMap[skuKey].quantityCredited += q;
@@ -4367,6 +4460,60 @@ app.get("/admin/billing-reports", verifyAdmin, async (req, res) => {
       };
     });
 
+    // Compute Credit Note GST adjustments for the reporting summary
+    const hasInvoiceFilters =
+      (paymentStatus && paymentStatus !== "all") ||
+      (paymentMode && paymentMode !== "all") ||
+      (search && search.trim() !== "");
+    const matchedInvoiceIds = new Set(invoices.map((inv) => String(inv._id)));
+    const matchedInvoiceNumbers = new Set(invoices.map((inv) => String(inv.invoiceNumber || "").trim()).filter(Boolean));
+    const searchLower = search && search.trim() ? search.trim().toLowerCase() : "";
+
+    const relevantCreditNotes = hasInvoiceFilters
+      ? periodCreditNotes.filter((cn) => {
+          const matchesLinkedInvoice =
+            (cn.invoiceId && matchedInvoiceIds.has(String(cn.invoiceId))) ||
+            (cn.invoiceNumber && matchedInvoiceNumbers.has(String(cn.invoiceNumber).trim()));
+          const matchesSearch =
+            searchLower &&
+            ((cn.creditNoteNumber || "").toLowerCase().includes(searchLower) ||
+              (cn.customerName || "").toLowerCase().includes(searchLower) ||
+              (cn.customerPhone || "").toLowerCase().includes(searchLower) ||
+              (cn.customerEmail || "").toLowerCase().includes(searchLower) ||
+              (cn.customerCompany || "").toLowerCase().includes(searchLower));
+          return matchesLinkedInvoice || matchesSearch;
+        })
+      : periodCreditNotes;
+
+    let totalCreditedTax = 0;
+    let totalCreditedCgst = 0;
+    let totalCreditedSgst = 0;
+    let totalCreditedIgst = 0;
+    relevantCreditNotes.forEach((cn) => {
+      const cnTax = Number(cn.totalTax) || 0;
+      const cnCgst = Number(cn.cgstTotal) || 0;
+      const cnSgst = Number(cn.sgstTotal) || 0;
+      const cnIgst = Number(cn.igstTotal) || 0;
+      totalCreditedTax += cnTax;
+      if (cnCgst > 0 || cnSgst > 0 || cnIgst > 0) {
+        totalCreditedCgst += cnCgst;
+        totalCreditedSgst += cnSgst;
+        totalCreditedIgst += cnIgst;
+      } else if (cnTax > 0) {
+        if (cn.isInterState) {
+          totalCreditedIgst += cnTax;
+        } else {
+          totalCreditedCgst += cnTax / 2;
+          totalCreditedSgst += cnTax / 2;
+        }
+      }
+    });
+
+    const netTotalTax = Math.max(0, totalTax - totalCreditedTax);
+    const netCgstTotal = Math.max(0, cgstTotal - totalCreditedCgst);
+    const netSgstTotal = Math.max(0, sgstTotal - totalCreditedSgst);
+    const netIgstTotal = Math.max(0, igstTotal - totalCreditedIgst);
+
     res.json({
       dateFilter,
       startDate: queryStartDate,
@@ -4375,10 +4522,12 @@ app.get("/admin/billing-reports", verifyAdmin, async (req, res) => {
         totalSales: Math.round(totalSales),
         totalPaid: Math.round(totalPaid),
         totalPendingBalance: Math.round(totalPendingBalance),
-        totalTax: Math.round(totalTax),
-        cgstTotal: Math.round(cgstTotal),
-        sgstTotal: Math.round(sgstTotal),
-        igstTotal: Math.round(igstTotal),
+        totalTax: Math.round(netTotalTax),
+        cgstTotal: Math.round(netCgstTotal),
+        sgstTotal: Math.round(netSgstTotal),
+        igstTotal: Math.round(netIgstTotal),
+        grossTotalTax: Math.round(totalTax),
+        creditedTaxTotal: Math.round(totalCreditedTax),
         taxableAmount: Math.round(taxableAmount),
         collectionEfficiency,
         totalInvoicesCount: invoices.length,
@@ -4442,7 +4591,7 @@ function computeCreditNoteFinancials(body) {
     : (!pos.includes("33") && !pos.toLowerCase().includes("tamil nadu"));
 
   const formattedItems = (items || []).map((itm) => {
-    const qty = Number(itm.quantity) || 1;
+    const qty = itm.quantity !== undefined && itm.quantity !== null && itm.quantity !== "" ? Math.max(0, Number(itm.quantity) || 0) : 1;
     const unit = Number(itm.unitPrice) || 0;
     const taxable = itm.taxableAmount !== undefined ? Number(itm.taxableAmount) : Math.round(qty * unit * 100) / 100;
     const gstRate = Number(itm.gstPercent) >= 0 ? Number(itm.gstPercent) : 18;
@@ -4749,11 +4898,6 @@ app.put("/admin/credit-notes/:id", verifyAdmin, async (req, res) => {
 
     if (!customerName || !customerName.trim() || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "Customer name and at least one line item are required" });
-    }
-
-    const cleanRevisionReason = (revisionReason || "").trim();
-    if (!cleanRevisionReason) {
-      return res.status(400).json({ message: "A documented revision reason is required for statutory compliance." });
     }
 
     // Preserve existing credit note number (BUG-007)

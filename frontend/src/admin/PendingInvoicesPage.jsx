@@ -32,9 +32,11 @@ import {
   TrendingUp,
   Percent,
   Ban,
-  XCircle
+  XCircle,
+  Printer
 } from "lucide-react";
-import { generateEtosmInvoicePdf } from "../utils/invoicePdfGenerator";
+import { generateEtosmInvoicePdf, printEtosmInvoicePdf } from "../utils/invoicePdfGenerator";
+import { fetchLiveStoreSettings, resolveBankDetails } from "../utils/storeSettings";
 import AdminLayout from "./AdminLayout";
 import { getAdminSectionCache, setAdminSectionCache } from "../utils/dataCache";
 import "./PendingInvoicesPage.css";
@@ -105,6 +107,7 @@ const PendingInvoicesPage = () => {
 
   // Toast feedback
   const [toast, setToast] = useState(null);
+  const [bankSettings, setBankSettings] = useState(() => resolveBankDetails());
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -118,6 +121,9 @@ const PendingInvoicesPage = () => {
       return;
     }
     fetchPendingInvoices();
+    fetchLiveStoreSettings().then((sData) => {
+      setBankSettings(resolveBankDetails(null, sData));
+    });
   }, [statusFilter, dateFilter, startDate, endDate, sortBy]);
 
   // Fetch Pending Invoices
@@ -432,6 +438,7 @@ const PendingInvoicesPage = () => {
 
     const balanceFormatted = Number(inv.balanceAmount || inv.grandTotal).toLocaleString("en-IN");
     const dueDateFormatted = inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : "Earliest";
+    const activeBank = resolveBankDetails(inv.bankDetails, bankSettings);
 
     const msg = `Dear ${inv.customerName || "Customer"},
 
@@ -443,10 +450,10 @@ This is a gentle payment reminder regarding Invoice #${inv.invoiceNumber} from E
 • Due Date: ${dueDateFormatted}
 
 Bank Account for Transfer:
-• Bank: State Bank of India
-• A/C: 38920192837
-• IFSC: SBIN0001234
-• UPI: etosm@sbi
+• Bank: ${activeBank.bankName}
+• A/C: ${activeBank.accountNumber}
+• IFSC: ${activeBank.ifscCode}${activeBank.branch ? `\n• Branch: ${activeBank.branch}` : ""}
+• UPI: ${activeBank.upiId}
 
 Kindly share the payment confirmation or UTR once transferred. Thank you for your business!
 EToSM Technology Support`;
@@ -1333,6 +1340,10 @@ EToSM Technology Support`;
                     <Download size={15} />
                     <span>Download PDF</span>
                   </button>
+                  <button className="preview-btn secondary" onClick={() => printEtosmInvoicePdf(reviewInvoice)}>
+                    <Printer size={15} />
+                    <span>Print</span>
+                  </button>
                   <button className="preview-btn secondary" onClick={() => handleOpenPaymentModal(reviewInvoice)}>
                     <CreditCard size={15} />
                     <span>Update Payment</span>
@@ -1459,14 +1470,19 @@ EToSM Technology Support`;
 
                 {/* Bottom Financial Grid */}
                 <div className="sheet-bottom-grid">
-                  <div className="sheet-bank-box">
-                    <h4>REMITTANCE BANK DETAILS:</h4>
-                    <p><strong>Bank:</strong> {reviewInvoice.bankDetails?.bankName || "State Bank of India"}</p>
-                    <p><strong>Account:</strong> {reviewInvoice.bankDetails?.accountNumber || "38920192837"}</p>
-                    <p><strong>IFSC:</strong> {reviewInvoice.bankDetails?.ifscCode || "SBIN0001234"}</p>
-                    <p><strong>Branch:</strong> {reviewInvoice.bankDetails?.branch || "Coimbatore Main Branch"}</p>
-                    <p><strong>UPI ID:</strong> {reviewInvoice.bankDetails?.upiId || "etosm@sbi"}</p>
-                  </div>
+                  {(() => {
+                    const activeBank = resolveBankDetails(reviewInvoice.bankDetails, bankSettings);
+                    return (
+                      <div className="sheet-bank-box">
+                        <h4>REMITTANCE BANK DETAILS:</h4>
+                        <p><strong>Bank:</strong> {activeBank.bankName}</p>
+                        <p><strong>Account:</strong> {activeBank.accountNumber}</p>
+                        <p><strong>IFSC:</strong> {activeBank.ifscCode}</p>
+                        {activeBank.branch && <p><strong>Branch:</strong> {activeBank.branch}</p>}
+                        <p><strong>UPI ID:</strong> {activeBank.upiId}</p>
+                      </div>
+                    );
+                  })()}
                   <div className="sheet-totals-box">
                     <div className="total-row">
                       <span>Gross Subtotal:</span>

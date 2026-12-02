@@ -26,7 +26,9 @@ import {
   Mail,
   MapPin,
   ExternalLink,
-  Package
+  Package,
+  LayoutGrid,
+  List
 } from "lucide-react";
 import { generateEtosmInvoicePdf, printEtosmInvoicePdf } from "../utils/invoicePdfGenerator";
 import AdminLayout from "./AdminLayout";
@@ -81,6 +83,23 @@ const PaidInvoicesPage = () => {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [sortBy, setSortBy] = useState("newest"); // "newest", "oldest", "amount_high", "amount_low", "customer_asc"
+
+  // View mode ("box" | "list")
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return localStorage.getItem("etosm_paid_invoices_view") || "box";
+    } catch {
+      return "box";
+    }
+  });
+  const handleChangeViewMode = (mode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem("etosm_paid_invoices_view", mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Selected invoice for Review Modal
   const [reviewInvoice, setReviewInvoice] = useState(null);
@@ -467,20 +486,40 @@ const PaidInvoicesPage = () => {
           <span>
             Showing <strong>{filteredInvoices.length}</strong> fully paid invoice records
           </span>
-          {filteredInvoices.length > 0 && (
-            <span className="pi-meta-sub">
-              Total Value:{" "}
-              <strong>
-                ₹
-                {filteredInvoices
-                  .reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0)
-                  .toLocaleString("en-IN")}
-              </strong>
-            </span>
-          )}
+          <div className="pi-meta-right">
+            {filteredInvoices.length > 0 && (
+              <span className="pi-meta-sub">
+                Total Value:{" "}
+                <strong>
+                  ₹
+                  {filteredInvoices
+                    .reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0)
+                    .toLocaleString("en-IN")}
+                </strong>
+              </span>
+            )}
+            <div className="pi-view-toggle" role="group" aria-label="Paid invoices view mode">
+              <button
+                type="button"
+                className={`pi-view-btn ${viewMode === "box" ? "active" : ""}`}
+                onClick={() => handleChangeViewMode("box")}
+                title="Box View"
+              >
+                <LayoutGrid size={14} /> <span>Box</span>
+              </button>
+              <button
+                type="button"
+                className={`pi-view-btn ${viewMode === "list" ? "active" : ""}`}
+                onClick={() => handleChangeViewMode("list")}
+                title="List View"
+              >
+                <List size={14} /> <span>List</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Main Content: Paid Invoices Table */}
+        {/* Main Content: Paid Invoices Box or List View */}
         {filteredInvoices.length === 0 ? (
           <div className="pi-card pi-empty-card">
             <CheckCircle2 size={48} color="#cbd5e1" style={{ marginBottom: "12px" }} />
@@ -508,22 +547,154 @@ const PaidInvoicesPage = () => {
               </button>
             )}
           </div>
-        ) : (
-          <div className="pi-records-grid">
-            {filteredInvoices.map((inv) => {
-              const grandTotal = Number(inv.grandTotal || 0);
-              const taxable = Number(inv.taxableSubtotal || inv.taxableAmount || 0);
-              const itemsCount = inv.items ? inv.items.length : 1;
-              const firstItem = inv.items && inv.items[0] ? inv.items[0].name : "Standard Item";
-              const dateDisplay = inv.invoiceDate
-                ? new Date(inv.invoiceDate).toLocaleDateString("en-IN")
-                : new Date(inv.createdAt).toLocaleDateString("en-IN");
-              const timeDisplay = inv.createdAt
-                ? new Date(inv.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
-                : "";
-              const docStatusLabel = inv.documentStatus || (inv.balanceAmount === 0 ? "Settled" : "Issued");
+        ) : (() => {
+          const formattedRows = filteredInvoices.map((inv) => {
+            const grandTotal = Number(inv.grandTotal || 0);
+            const taxable = Number(inv.taxableSubtotal || inv.taxableAmount || 0);
+            const itemsCount = inv.items ? inv.items.length : 1;
+            const firstItem = inv.items && inv.items[0] ? inv.items[0].name : "Standard Item";
+            const dateDisplay = inv.invoiceDate
+              ? new Date(inv.invoiceDate).toLocaleDateString("en-IN")
+              : new Date(inv.createdAt).toLocaleDateString("en-IN");
+            const timeDisplay = inv.createdAt
+              ? new Date(inv.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+              : "";
+            const docStatusLabel = inv.documentStatus || (inv.balanceAmount === 0 ? "Settled" : "Issued");
+            return { inv, grandTotal, taxable, itemsCount, firstItem, dateDisplay, timeDisplay, docStatusLabel };
+          });
 
-              return (
+          if (viewMode === "list") {
+            return (
+              <div className="pi-card pi-table-card">
+                <div className="pi-table-responsive">
+                  <table className="pi-table">
+                    <thead>
+                      <tr>
+                        <th>Invoice #</th>
+                        <th>Date</th>
+                        <th>Customer</th>
+                        <th>Items</th>
+                        <th>Payment Mode</th>
+                        <th style={{ textAlign: "right" }}>Taxable</th>
+                        <th style={{ textAlign: "right" }}>Total Paid</th>
+                        <th>Status</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {formattedRows.map(({ inv, grandTotal, taxable, itemsCount, firstItem, dateDisplay, timeDisplay, docStatusLabel }) => (
+                        <tr key={inv._id || inv.invoiceNumber}>
+                          <td>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                              <div
+                                className="pi-inv-badge"
+                                onClick={() => setReviewInvoice(inv)}
+                                title="Click to review complete invoice"
+                              >
+                                <span>{inv.invoiceNumber}</span>
+                              </div>
+                              <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                                {inv.sourceOrderNumber && (
+                                  <span className="pi-ref-chip order">Order #{inv.sourceOrderNumber}</span>
+                                )}
+                                {inv.quotationReference && (
+                                  <span className="pi-ref-chip quote">Quote #{inv.quotationReference}</span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <div className="pi-date-cell">
+                              <strong>{dateDisplay}</strong>
+                              {timeDisplay && <span className="time-sub">{timeDisplay}</span>}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="pi-cust-cell">
+                              <strong>{inv.customerName || "Customer"}</strong>
+                              <div className="pi-cust-sub">
+                                {inv.customerPhone && inv.customerPhone !== "N/A" && (
+                                  <span>📞 {inv.customerPhone}</span>
+                                )}
+                                {inv.customerCompany && (
+                                  <span className="company-tag">🏢 {inv.customerCompany}</span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td style={{ maxWidth: "240px" }}>
+                            <div className="pi-items-cell">
+                              <span className="item-title" title={firstItem}>
+                                {firstItem}
+                              </span>
+                              {itemsCount > 1 && (
+                                <span className="more-pill">+{itemsCount - 1} more items</span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <span className="pi-paymode-pill">
+                              <CreditCard size={12} />
+                              {inv.paymentMode || "UPI"}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                            <span className="pi-taxable-val">
+                              ₹{taxable.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                            <span className="pi-total-val" style={{ color: "#e3000f" }}>
+                              ₹{grandTotal.toLocaleString("en-IN")}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="pi-box-statuses">
+                              <span className={`doc-status-pill ${docStatusLabel.toLowerCase().replace(/\s+/g, "-")}`}>
+                                {docStatusLabel}
+                              </span>
+                              <span className="pi-paid-pill">
+                                <CheckCircle2 size={12} /> {inv.paymentStatus || "Paid in Full"}
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <div className="pi-actions-row">
+                              <button
+                                className="pi-action-btn view"
+                                onClick={() => setReviewInvoice(inv)}
+                                title="Review Invoice Record"
+                              >
+                                <Eye size={14} />
+                              </button>
+                              <button
+                                className="pi-action-btn pdf"
+                                onClick={() => handleDownloadPdf(inv)}
+                                title="Download Tax Invoice PDF"
+                              >
+                                <Download size={14} />
+                              </button>
+                              <button
+                                className="pi-action-btn edit"
+                                onClick={() => handleOpenEdit(inv)}
+                                title="Edit Full Invoice"
+                              >
+                                <Edit3 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="pi-records-grid">
+              {formattedRows.map(({ inv, grandTotal, taxable, itemsCount, firstItem, dateDisplay, timeDisplay, docStatusLabel }) => (
                 <div key={inv._id || inv.invoiceNumber} className="pi-record-box">
                   {/* Box Header: Invoice #, Refs & Statuses */}
                   <div className="pi-box-header">
@@ -639,10 +810,10 @@ const PaidInvoicesPage = () => {
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+              ))}
+            </div>
+          );
+        })()}
 
         {/* =========================================================================
             MODAL 1: REVIEW PAID INVOICE DETAIL MODAL

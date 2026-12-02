@@ -195,6 +195,17 @@ export function applyPageSeoHead({
 
 const ETOSM_ORIGIN = "https://etosmtechnology.in";
 
+function matchesProductModel(product, modelMatch) {
+  if (!modelMatch || !Array.isArray(product?.specifications)) return false;
+  const escaped = modelMatch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?:^|[^A-Z0-9-])${escaped}(?=$|[^A-Z0-9-])`, "i");
+  return product.specifications.some((s) => pattern.test(String(s?.value || "")));
+}
+
+function findProductSeoByModel(product) {
+  return PRODUCT_SEO_LIST.find((entry) => matchesProductModel(product, entry.modelMatch)) || null;
+}
+
 /**
  * Resolves the canonical URL slug for a product, applying curated slug rewrites.
  */
@@ -203,16 +214,9 @@ export function getProductSlug(product) {
   if (product.slug && PRODUCT_SLUG_REWRITES[product.slug]) {
     return PRODUCT_SLUG_REWRITES[product.slug];
   }
-  for (const entry of PRODUCT_SEO_LIST) {
-    if (
-      entry.modelMatch &&
-      Array.isArray(product.specifications) &&
-      product.specifications.some((s) =>
-        String(s?.value || "").toUpperCase().includes(entry.modelMatch.toUpperCase())
-      )
-    ) {
-      return entry.slug;
-    }
+  const matched = findProductSeoByModel(product);
+  if (matched) {
+    return matched.slug;
   }
   return product.slug || product._id || "";
 }
@@ -262,16 +266,9 @@ function findProductSeoOverride(product, slugOrId) {
       return PRODUCT_SEO_OVERRIDES[key];
     }
   }
-  for (const entry of PRODUCT_SEO_LIST) {
-    if (
-      entry.modelMatch &&
-      Array.isArray(product?.specifications) &&
-      product.specifications.some((s) =>
-        String(s?.value || "").toUpperCase().includes(entry.modelMatch.toUpperCase())
-      )
-    ) {
-      return PRODUCT_SEO_OVERRIDES[entry.slug] || null;
-    }
+  const matched = findProductSeoByModel(product);
+  if (matched) {
+    return PRODUCT_SEO_OVERRIDES[matched.slug] || null;
   }
   return null;
 }
@@ -324,6 +321,11 @@ export function applyProductSeoHead(product, slugOrId) {
   document.title = title;
   document.querySelector('meta[name="title"]')?.remove();
   upsertMetaTag("name", "description", description);
+  if (override?.keywords) {
+    upsertMetaTag("name", "keywords", override.keywords);
+  } else {
+    document.querySelector('meta[name="keywords"]')?.remove();
+  }
   upsertMetaTag(
     "name",
     "robots",
@@ -375,7 +377,7 @@ export function applyProductSeoHead(product, slugOrId) {
   appendProductMetaTag("property", "product:availability", inStock ? "instock" : "outofstock");
 
   upsertMetaTag("name", "twitter:card", "summary_large_image");
-  upsertMetaTag("name", "twitter:title", title);
+  upsertMetaTag("name", "twitter:title", override?.twitterTitle || title);
   upsertMetaTag("name", "twitter:description", description);
   upsertMetaTag("name", "twitter:image", primaryImageUrl);
 

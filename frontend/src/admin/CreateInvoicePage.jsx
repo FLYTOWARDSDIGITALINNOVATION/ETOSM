@@ -38,6 +38,7 @@ import {
   ArrowLeft
 } from "lucide-react";
 import { generateEtosmInvoicePdf, printEtosmInvoicePdf } from "../utils/invoicePdfGenerator";
+import { fetchLiveStoreSettings, resolveBankDetails } from "../utils/storeSettings";
 import { GST_STATES, detectPlaceOfSupply, isInterStateSupply } from "../utils/gstStates";
 import { cacheClear } from "../utils/dataCache";
 import AdminLayout from "./AdminLayout";
@@ -113,7 +114,6 @@ const CreateInvoicePage = () => {
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
   const [pickerCategory, setPickerCategory] = useState("all");
-  const [pickerPublicationFilter, setPickerPublicationFilter] = useState("all"); // "all" | "published" | "unpublished"
 
   // Customer dropdown search
   const [customerSearch, setCustomerSearch] = useState("");
@@ -165,7 +165,6 @@ const CreateInvoicePage = () => {
     revisionReason: ""
   });
   const [savingRevision, setSavingRevision] = useState(false);
-  const [editRevisionReason, setEditRevisionReason] = useState("");
 
   // Customer Details State
   const [customer, setCustomer] = useState({
@@ -218,14 +217,8 @@ const CreateInvoicePage = () => {
     "1. Goods once sold will not be taken back or exchanged.\n2. Standard manufacturer warranty applies.\n3. Subject to Coimbatore, Tamil Nadu jurisdiction."
   );
 
-  // Bank & Settlement Details
-  const [bankDetails, setBankDetails] = useState({
-    bankName: "INDIAN BANK",
-    accountNumber: "7776386819",
-    ifscCode: "IDIB000T038",
-    branch: "Tiruchengodu Branch",
-    upiId: "etosm@indianbk"
-  });
+  // Bank & Settlement Details (synced with Admin Settings)
+  const [bankDetails, setBankDetails] = useState(() => resolveBankDetails());
 
   // Toast / feedback message
   const [toast, setToast] = useState(null);
@@ -369,15 +362,13 @@ const CreateInvoicePage = () => {
           : [];
         setAvailableQuotations(qList);
       }
-      if (settingsRes && settingsRes.ok && !location.state?.editInvoice?.bankDetails) {
+      if (settingsRes && settingsRes.ok) {
         const sData = await settingsRes.json();
         if (sData) {
+          const resolved = resolveBankDetails(null, sData);
           setBankDetails((prev) => ({
             ...prev,
-            bankName: sData.bankName || prev.bankName,
-            accountNumber: sData.accountNumber || prev.accountNumber,
-            ifscCode: sData.ifscCode || prev.ifscCode,
-            upiId: sData.upiId || prev.upiId
+            ...resolved
           }));
         }
       }
@@ -393,7 +384,8 @@ const CreateInvoicePage = () => {
   const generateInvoiceNumber = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/admin/invoices/next-number`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
       });
       if (res.ok) {
         const data = await res.json();
@@ -877,12 +869,10 @@ const CreateInvoicePage = () => {
       setShippingSacCode(inv.shippingSacCode || "996812");
       setSourceOrderTotal(Number(inv.sourceOrderTotal) || 0);
       setNotes(inv.notes || "");
-      if (inv.bankDetails) {
-        setBankDetails((prev) => ({
-          ...prev,
-          ...inv.bankDetails
-        }));
-      }
+      setBankDetails((prev) => ({
+        ...prev,
+        ...resolveBankDetails(inv.bankDetails)
+      }));
 
       showToast(`Loaded Invoice #${inv.invoiceNumber} for editing`);
     }
@@ -907,7 +897,7 @@ const CreateInvoicePage = () => {
     const gst = prod.gstPercent !== undefined && prod.gstPercent !== null ? Number(prod.gstPercent) : 18;
     const prodId = prod.isOfflineProduct
       ? prod.sku
-      : (prod.sku ? `SKU-${prod.sku}` : (prod.productId ? prod.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${prod._id.toString().slice(-5).toUpperCase()}`));
+      : (prod.productId || (prod.sku ? `SKU-${prod.sku}` : `SKU-${prod._id.toString().slice(-5).toUpperCase()}`));
 
     const isUnpublished = prod.isOfflineProduct || prod.isVisible === false || prod.isPublished === false || prod.status === "unpublished" || prod.status === "draft";
     const itemInclusive = prod.taxMode === "inclusive"
@@ -1173,13 +1163,6 @@ const CreateInvoicePage = () => {
     }
 
     const isExistingInvoiceUpdate = Boolean(editingInvoiceId);
-    const requiresRevisionReason = Boolean(
-      isExistingInvoiceUpdate && String(editingDocumentStatus || "").toLowerCase() !== "draft"
-    );
-    if (requiresRevisionReason && !editRevisionReason.trim()) {
-      showToast("Mandatory: Enter a Revision Reason before updating an issued/paid invoice", "error");
-      return null;
-    }
 
     setSavingInvoice(true);
     try {
@@ -1264,12 +1247,10 @@ const CreateInvoicePage = () => {
         shippingIgst: invoiceCalculations.shippingIgst,
         shippingSacCode: invoiceCalculations.shippingSacCode,
         sourceOrderTotal: sourceOrderTotal,
-        revisionReason: editRevisionReason.trim(),
-        requireRevisionReason: requiresRevisionReason,
         roundOff: invoiceCalculations.roundOff,
         grandTotal: invoiceCalculations.grandTotal,
         notes: notes,
-        bankDetails: bankDetails
+        bankDetails: resolveBankDetails(bankDetails)
       };
 
       const endpoint = isExistingInvoiceUpdate
@@ -1525,6 +1506,9 @@ const CreateInvoicePage = () => {
       setShippingSacCode("996812");
       setSourceOrderTotal(0);
       setOverallDiscountValue(0);
+      fetchLiveStoreSettings().then((sData) => {
+        setBankDetails((prev) => ({ ...prev, ...resolveBankDetails(null, sData) }));
+      });
       generateInvoiceNumber();
       showToast("New invoice initialized");
     }
@@ -2744,22 +2728,6 @@ const CreateInvoicePage = () => {
                   </div>
                 </div>
 
-                {/* Revision Reason for Existing Issued/Paid Invoice Edit */}
-                {editingInvoiceId && String(editingDocumentStatus || "").toLowerCase() !== "draft" && (
-                  <div className="inv-field" style={{ marginTop: "12px", marginBottom: "8px", padding: "10px 12px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "8px" }}>
-                    <label style={{ color: "#92400e", fontWeight: 700, fontSize: "12px", marginBottom: "6px", display: "block" }}>
-                      Mandatory Revision Reason (Audit Trail) *
-                    </label>
-                    <input
-                      type="text"
-                      value={editRevisionReason}
-                      onChange={(e) => setEditRevisionReason(e.target.value)}
-                      placeholder="e.g. Updated shipping charges / corrected GSTIN / item quantity"
-                      style={{ width: "100%", padding: "8px 10px", borderRadius: "6px", border: "1px solid #f59e0b", fontSize: "12.5px", boxSizing: "border-box" }}
-                    />
-                  </div>
-                )}
-
                 {/* Main Action Buttons */}
                 <div className="inv-summary-actions">
                   <button
@@ -3016,18 +2984,6 @@ const CreateInvoicePage = () => {
                     </option>
                   ))}
                 </select>
-
-                <select
-                  className="inv-select"
-                  value={pickerPublicationFilter}
-                  onChange={(e) => setPickerPublicationFilter(e.target.value)}
-                  title="Filter products by publication status"
-                  style={{ minWidth: "175px" }}
-                >
-                  <option value="all">All Statuses (Published & Unpublished)</option>
-                  <option value="published">🟢 Published Only (Storefront)</option>
-                  <option value="unpublished">🔴 Unpublished / Internal Only</option>
-                </select>
               </div>
 
               {/* Picker Products Grid */}
@@ -3035,20 +2991,15 @@ const CreateInvoicePage = () => {
                 {products
                   .filter((p) => {
                     const matchesCat = pickerCategory === "all" || p.category === pickerCategory;
-                    const isUnpub = p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
-                    const matchesPub =
-                      pickerPublicationFilter === "all" ||
-                      (pickerPublicationFilter === "published" && !isUnpub) ||
-                      (pickerPublicationFilter === "unpublished" && isUnpub);
 
-                    if (!pickerSearch.trim()) return matchesCat && matchesPub;
+                    if (!pickerSearch.trim()) return matchesCat;
                     const q = pickerSearch.toLowerCase();
                     const matchesSearch =
                       (p.name && p.name.toLowerCase().includes(q)) ||
                       (p.productId && p.productId.toLowerCase().includes(q)) ||
                       (p.sku && String(p.sku).includes(q)) ||
                       (p.category && p.category.toLowerCase().includes(q));
-                    return matchesCat && matchesPub && matchesSearch;
+                    return matchesCat && matchesSearch;
                   })
                   .map((p) => {
                     const price = Number(p.price) || 0;
@@ -3056,7 +3007,7 @@ const CreateInvoicePage = () => {
                     const isUnpub = p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
                     const prodId = p.isOfflineProduct
                       ? p.sku
-                      : (p.sku ? `SKU-${p.sku}` : (p.productId ? p.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${p._id.toString().slice(-5).toUpperCase()}`));
+                      : (p.productId || (p.sku ? `SKU-${p.sku}` : `SKU-${p._id.toString().slice(-5).toUpperCase()}`));
 
                     return (
                       <div

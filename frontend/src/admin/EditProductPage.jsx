@@ -57,7 +57,11 @@ const EditProductPage = () => {
 
         setForm({
           ...data,
-          productId: data.sku ? `SKU-${data.sku}` : (data.productId ? data.productId.replace(/^PRD-?/i, "SKU-") : `SKU-${data._id ? data._id.toString().slice(-5).toUpperCase() : ""}`),
+          productId: data.productId
+            ? String(data.productId)
+            : (data.sku
+                ? `SKU-${data.sku}`
+                : `SKU-${data._id ? data._id.toString().slice(-5).toUpperCase() : ""}`),
           hsnCode: data.hsnCode || data.hsn || "",
           gstPercent: data.gstPercent !== undefined ? data.gstPercent : 18,
           salesPrice: salesPriceValue,
@@ -128,7 +132,8 @@ const EditProductPage = () => {
         formData.append("restockQuantity", form.restockQuantity);
       }
       formData.append("stock", form.stock);
-      formData.append("sku", form.sku !== undefined ? form.sku : "");
+      const skuMatch = String(form.productId || "").trim().match(/^SKU-(\d+)$/i);
+      formData.append("sku", skuMatch ? skuMatch[1] : "");
       formData.append("isBestseller", form.isBestseller ? "true" : "false");
       const validSpecs = specifications.filter(spec => spec.label.trim() || spec.value.trim());
       formData.append("specifications", JSON.stringify(validSpecs));
@@ -166,35 +171,13 @@ const EditProductPage = () => {
             />
 
             <label>Product ID (for Quotations & Billing)</label>
-            <div style={{ display: "flex", gap: "8px", marginBottom: "16px" }}>
-              <input
-                name="productId"
-                value={form.productId || ""}
-                onChange={handleChange}
-                placeholder="e.g. SKU-10024"
-                style={{ flex: 1 }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const randomId = `SKU-${Math.floor(10000 + Math.random() * 90000)}`;
-                  setForm(prev => ({ ...prev, productId: randomId }));
-                }}
-                style={{
-                  background: "#f1f5f9",
-                  border: "1px solid #cbd5e1",
-                  borderRadius: "6px",
-                  padding: "6px 12px",
-                  fontSize: "12px",
-                  fontWeight: "600",
-                  color: "#475569",
-                  cursor: "pointer",
-                  whiteSpace: "nowrap"
-                }}
-              >
-                Auto Generate
-              </button>
-            </div>
+            <input
+              type="text"
+              name="productId"
+              value={form.productId || ""}
+              onChange={handleChange}
+              placeholder="e.g. SKU-10024 or ET-CAP/250V#1"
+            />
 
             <label>Category</label>
             <select
@@ -254,15 +237,6 @@ const EditProductPage = () => {
               value={form.gstPercent}
               onChange={handleChange}
               required
-            />
-
-            <label>SKU Number</label>
-            <input
-              type="number"
-              name="sku"
-              placeholder="e.g. 10012"
-              value={form.sku}
-              onChange={handleChange}
             />
 
             <label>Product Image</label>

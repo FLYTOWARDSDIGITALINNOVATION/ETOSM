@@ -185,6 +185,8 @@ function escapeHtmlAttr(value = '') {
 function buildProductSeoHeadHtml({
   title,
   description,
+  keywords = '',
+  twitterTitle = '',
   canonicalUrl,
   siteName = 'ETOSM Technology',
   ogUpdatedTime = '',
@@ -219,10 +221,13 @@ function buildProductSeoHeadHtml({
   const ogUpdatedTag = ogUpdatedTime
     ? `\n  <meta property="og:updated_time" content="${escapeHtmlAttr(ogUpdatedTime)}" />`
     : '';
+  const keywordsTag = keywords
+    ? `\n  <meta name="keywords" content="${escapeHtmlAttr(keywords)}" />`
+    : '';
 
   const metaHtml = `<!-- Primary SEO Meta Tags -->
   <title>${escapeHtmlAttr(title)}</title>
-  <meta name="description" content="${escapeHtmlAttr(description)}" />
+  <meta name="description" content="${escapeHtmlAttr(description)}" />${keywordsTag}
   <meta name="robots" content="follow, index, max-snippet:-1, max-video-preview:-1, max-image-preview:large" />
   <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
 
@@ -240,7 +245,7 @@ ${ogImageTags}
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
+  <meta name="twitter:title" content="${escapeHtmlAttr(twitterTitle || title)}" />
   <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
   <meta name="twitter:image" content="${escapeHtmlAttr(primaryImage)}" />`;
 

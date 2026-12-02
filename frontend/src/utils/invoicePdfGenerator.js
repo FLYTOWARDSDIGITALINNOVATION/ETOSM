@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { fetchLiveStoreSettings, formatDocumentNumberFromSettings, resolveBankDetails } from "./storeSettings";
 
 // ============================================================================
 // ETOSM OFFICIAL TAX INVOICE VECTOR PDF GENERATOR
@@ -165,22 +166,26 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   const borderLine = [209, 213, 219]; // Gray 300
   const lightBg = [243, 244, 246]; // Gray 100
 
-  // Pre-load images if not passed in customAssets
+  // Pre-load images & live store settings if not passed in customAssets
   let logoData = customAssets.logo || null;
   let signatureData = customAssets.signature || null;
+  let liveSettings = customAssets.storeSettings || null;
 
   if (typeof window !== "undefined" || typeof fetch !== "undefined") {
     try {
-      const [fLogo, fSig] = await Promise.all([
+      const [fLogo, fSig, fSettings] = await Promise.all([
         logoData ? Promise.resolve(logoData) : loadImageDataUrl("/invoice_logo.png").then(d => d || loadImageDataUrl("/logo1.png")),
-        signatureData ? Promise.resolve(signatureData) : loadImageDataUrl("/invoice_signature.png")
+        signatureData ? Promise.resolve(signatureData) : loadImageDataUrl("/invoice_signature.png"),
+        liveSettings ? Promise.resolve(liveSettings) : fetchLiveStoreSettings()
       ]);
       logoData = fLogo || logoData;
       signatureData = fSig || signatureData;
+      liveSettings = fSettings || liveSettings;
     } catch (e) {
-      console.warn("Images could not be loaded via fetch, will fallback gracefully:", e);
+      console.warn("Images/settings could not be loaded via fetch, will fallback gracefully:", e);
     }
   }
+  const activeBankDetails = resolveBankDetails(invoiceData.bankDetails, liveSettings);
 
   // Common Header Drawer (Used on Page 1 and Page 2)
   const drawPageHeader = (pageNum, totalPages) => {
@@ -556,16 +561,29 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.text(`Payment terms: ${invoiceData.paymentTerms || "Immediate Payment"}`, leftX, splitY + 4);
 
   const invNum = invoiceData.invoiceNumber || "INV26-27-001";
-  doc.text("Payment Communication: ", leftX, splitY + 12);
+  doc.text("Payment Communication: ", leftX, splitY + 11);
   doc.setFont("Helvetica", "bold");
-  doc.text(invNum, leftX + 40, splitY + 12);
+  doc.text(invNum, leftX + 40, splitY + 11);
 
-  const bankAcc = invoiceData.bankDetails?.accountNumber || "7776386819";
-  const bankName = invoiceData.bankDetails?.bankName || "INDIAN BANK";
+  const bankAcc = activeBankDetails.accountNumber;
+  const bankName = activeBankDetails.bankName;
+  const bankIfsc = activeBankDetails.ifscCode;
+  const bankBranch = activeBankDetails.branch;
+  const bankUpi = activeBankDetails.upiId;
   doc.setFont("Helvetica", "normal");
-  doc.text("on this account: ", leftX, splitY + 17);
+  doc.text("on this account: ", leftX, splitY + 16);
   doc.setFont("Helvetica", "bold");
-  doc.text(`${bankAcc} - ${bankName}`, leftX + 26, splitY + 17);
+  doc.text(`${bankAcc} - ${bankName}`, leftX + 26, splitY + 16);
+
+  doc.setFont("Helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...bodyText);
+  doc.text(
+    bankBranch ? `IFSC: ${bankIfsc} | Branch: ${bankBranch}` : `IFSC: ${bankIfsc}`,
+    leftX,
+    splitY + 20.5
+  );
+  doc.text(`UPI ID: ${bankUpi}`, leftX, splitY + 24.5);
 
   // Disclaimer text
   doc.setFont("Helvetica", "normal");
@@ -575,7 +593,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     "This is an electronically generated document and hence does not require a physical signature. By completing the order on www.etosmtechnology.in, you agree to all the terms on \"Terms of Service\" Page on www.etosmtechnology.in.";
   const discLines = doc.splitTextToSize(disclaimer, 84);
   discLines.forEach((dLine, dIdx) => {
-    doc.text(dLine, leftX, splitY + 26 + dIdx * 3.4);
+    doc.text(dLine, leftX, splitY + 30 + dIdx * 3.4);
   });
 
   // RIGHT COLUMN: Untaxed, GST, Totals Box
@@ -661,7 +679,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.text(words, summaryRight, calcY, { align: "right" });
 
   // 6. Authorized Signatory Block
-  let signY = Math.max(calcY + 12, splitY + 44);
+  let signY = Math.max(calcY + 12, splitY + 48);
   const signX = 160;
 
   if (signatureData) {
@@ -851,19 +869,28 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
 
   let logoData = customAssets.logo || null;
   let signatureData = customAssets.signature || null;
+  let liveSettings = customAssets.storeSettings || null;
 
   if (typeof window !== "undefined" || typeof fetch !== "undefined") {
     try {
-      const [fLogo, fSig] = await Promise.all([
+      const [fLogo, fSig, fSettings] = await Promise.all([
         logoData ? Promise.resolve(logoData) : loadImageDataUrl("/invoice_logo.png").then((d) => d || loadImageDataUrl("/logo1.png")),
-        signatureData ? Promise.resolve(signatureData) : loadImageDataUrl("/invoice_signature.png")
+        signatureData ? Promise.resolve(signatureData) : loadImageDataUrl("/invoice_signature.png"),
+        liveSettings ? Promise.resolve(liveSettings) : fetchLiveStoreSettings()
       ]);
       logoData = fLogo || logoData;
       signatureData = fSig || signatureData;
+      liveSettings = fSettings || liveSettings;
     } catch (e) {
-      console.warn("Images could not be loaded via fetch, will fallback gracefully:", e);
+      console.warn("Images/settings could not be loaded via fetch, will fallback gracefully:", e);
     }
   }
+  const fallbackCreditNoteNumber = formatDocumentNumberFromSettings(
+    liveSettings?.creditNotePrefix,
+    "CN",
+    liveSettings?.creditNoteSequence,
+    liveSettings?.creditNotePadding
+  );
 
   const drawFallbackLogo = (x, y) => {
     doc.setFillColor(...primaryRed);
@@ -1002,7 +1029,7 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
   doc.setFont("Helvetica", "bold");
   doc.setFontSize(17);
   doc.setTextColor(...primaryRed);
-  doc.text(`Credit Note ${cn.creditNoteNumber || "CN-2026-0001"}`, 11, titleY);
+  doc.text(`Credit Note ${cn.creditNoteNumber || fallbackCreditNoteNumber}`, 11, titleY);
 
   // 3. 4-Column Metadata Strip (Matching Tax Invoice #f8fafc Strip)
   const metaY = 96;
@@ -1109,7 +1136,7 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
     const hsnVal = String(item.hsn || item.hsnCode || "8507");
     doc.text(hsnVal, colX.hsn, baselineY);
 
-    const qtyVal = Number(item.quantity || 1);
+    const qtyVal = item.quantity !== undefined && item.quantity !== null && item.quantity !== "" ? Number(item.quantity) || 0 : 1;
     doc.text(`${qtyVal.toFixed(2)} Units`, colX.qty, baselineY, { align: "center" });
 
     const taxPercent = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
@@ -1155,26 +1182,18 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
   doc.setFontSize(8);
   doc.setTextColor(...bodyText);
   doc.text(`Reason: ${String(cn.reason || "Goods Returned")}`, leftX, splitY + 9);
-  doc.text(
-    isInterState
-      ? "GST reversed under IGST (100%) for Inter-State supply."
-      : "GST reversed equally under CGST (50%) & SGST (50%).",
-    leftX,
-    splitY + 13.5
-  );
-  doc.text("Valid for GST credit adjustment / customer ledger settlement.", leftX, splitY + 18);
 
   if (cn.notes && String(cn.notes).trim()) {
     const noteLines = doc.splitTextToSize(`Note: ${String(cn.notes).trim()}`, 94).slice(0, 2);
     noteLines.forEach((nl, nIdx) => {
-      doc.text(nl, leftX, splitY + 23 + nIdx * 3.8);
+      doc.text(nl, leftX, splitY + 14 + nIdx * 3.8);
     });
   }
 
   doc.setFont("Helvetica", "italic");
   doc.setFontSize(7.5);
   doc.setTextColor(...mutedText);
-  doc.text("This is an electronically generated statutory Credit Note.", leftX, splitY + 34);
+  doc.text("This is an electronically generated statutory Credit Note.", leftX, splitY + 25);
 
   // Right Column Calculations Box
   const summaryLeft = 112;
@@ -1304,22 +1323,26 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   const borderLine = [209, 213, 219]; // Gray 300
   const lightBg = [243, 244, 246]; // Gray 100
 
-  // Pre-load images if not passed in customAssets
+  // Pre-load images & live store settings if not passed in customAssets
   let logoData = customAssets.logo || null;
   let signatureData = customAssets.signature || null;
+  let liveSettings = customAssets.storeSettings || null;
 
   if (typeof window !== "undefined" || typeof fetch !== "undefined") {
     try {
-      const [fLogo, fSig] = await Promise.all([
+      const [fLogo, fSig, fSettings] = await Promise.all([
         logoData ? Promise.resolve(logoData) : loadImageDataUrl("/invoice_logo.png").then(d => d || loadImageDataUrl("/logo1.png")),
-        signatureData ? Promise.resolve(signatureData) : loadImageDataUrl("/invoice_signature.png")
+        signatureData ? Promise.resolve(signatureData) : loadImageDataUrl("/invoice_signature.png"),
+        liveSettings ? Promise.resolve(liveSettings) : fetchLiveStoreSettings()
       ]);
       logoData = fLogo || logoData;
       signatureData = fSig || signatureData;
+      liveSettings = fSettings || liveSettings;
     } catch (e) {
-      console.warn("Images could not be loaded via fetch, will fallback gracefully:", e);
+      console.warn("Images/settings could not be loaded via fetch, will fallback gracefully:", e);
     }
   }
+  const activeBankDetails = resolveBankDetails(quotationData.bankDetails, liveSettings);
 
   // Draw Header
   const drawPageHeader = () => {
@@ -1637,11 +1660,17 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   doc.setFont("Helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(...bodyText);
-  doc.text("Bank: State Bank of India | A/c No: 38920192837", leftX, leftY);
+  doc.text(`Bank: ${activeBankDetails.bankName} | A/c No: ${activeBankDetails.accountNumber}`, leftX, leftY);
   leftY += 3.6;
-  doc.text("IFSC: SBIN0001234 | Branch: Tiruchengodu", leftX, leftY);
+  doc.text(
+    activeBankDetails.branch
+      ? `IFSC: ${activeBankDetails.ifscCode} | Branch: ${activeBankDetails.branch}`
+      : `IFSC: ${activeBankDetails.ifscCode}`,
+    leftX,
+    leftY
+  );
   leftY += 3.6;
-  doc.text("UPI ID: etosm@sbi", leftX, leftY);
+  doc.text(`UPI ID: ${activeBankDetails.upiId}`, leftX, leftY);
 
   // Right Box: Totals & Tax Breakdown
   const rightTotalX = 198;

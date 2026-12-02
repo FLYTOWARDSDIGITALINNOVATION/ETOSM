@@ -157,6 +157,13 @@ export function setAdminSectionCache(sectionKey, data) {
   } catch (e) {}
 }
 
+export function clearAdminSectionCache(sectionKey) {
+  cacheClear(`admin_section_${sectionKey}`);
+  try {
+    localStorage.removeItem(`etosm_admin_${sectionKey}`);
+  } catch (e) {}
+}
+
 export function clearAdminSectionCaches() {
   try {
     Object.keys(localStorage).forEach((k) => {

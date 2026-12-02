@@ -507,16 +507,6 @@ const OfflineProductsPage = () => {
                   </div>
 
                   <div className="op-field" style={{ gridColumn: "1 / -1" }}>
-                    <label>Product Image URL (Optional)</label>
-                    <input
-                      type="text"
-                      value={formData.image}
-                      onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                      placeholder="e.g. /uploads/sample.png or https://..."
-                    />
-                  </div>
-
-                  <div className="op-field" style={{ gridColumn: "1 / -1" }}>
                     <label>Internal Notes (Optional — never shown on website)</label>
                     <textarea
                       rows={2}
