@@ -1,0 +1,27 @@
+export const BATTERY_HOLDER_18650_SEO = {
+  slug: "18650-battery-holder",
+  paths: ["/product/18650-battery-holder"],
+  outputDirs: [["product", "18650-battery-holder"]],
+  kind: "product",
+  head: {
+    title: "18650 Battery Holder for Lithium Battery Packs",
+    description:
+      "Keep 18650 lithium battery cells in place with a suitable battery holder. Designed for battery pack assembly with proper cell spacing and support.",
+    keywords: "18650 battery holder",
+    twitterTitle: "18650 Battery Holder for Lithium Battery Packs",
+    canonicalUrl: "https://etosmtechnology.in/product/18650-battery-holder",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
+    siteName: "ETOSM Technology",
+    ogUpdatedTime: "2026-11-08T20:03:57+05:30",
+    images: ["https://etosmtechnology.in/api/uploads/1785673963037.png"],
+    imageAlt: "18650 battery holder",
+    price: "12",
+    priceFormatted: "12.00",
+    availabilityMeta: "instock",
+    schemaAvailability: "https://schema.org/InStock",
+    schemaName: "18650 battery holder",
+    category: "Battery Pack",
+    datePublished: "2026-10-29T16:03:08+05:30",
+    dateModified: "2026-11-08T20:03:57+05:30",
+  },
+};

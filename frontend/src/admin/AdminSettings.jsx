@@ -25,11 +25,9 @@ const AdminSettings = () => {
       companyEmail: local?.companyEmail || "",
       invoicePrefix: local?.invoicePrefix || "INV",
       invoiceSequence: local?.invoiceSequence || 1,
-      invoicePadding: local?.invoicePadding || 4,
       creditNotePrefix: local?.creditNotePrefix || "CN",
       creditNoteSequence: local?.creditNoteSequence || 1,
-      creditNotePadding: local?.creditNotePadding || 4,
-      quotationNumber: local?.quotationNumber || formatSequencePreview(local?.quotationPrefix, "QT", local?.quotationSequence, local?.quotationPadding),
+      quotationNumber: local?.quotationNumber || formatSequencePreview(local?.quotationPrefix, "QT", local?.quotationSequence),
       expressShippingPrice: local?.expressShippingPrice ?? 190,
       standardShippingPrice: local?.standardShippingPrice ?? 80,
       bankName: local?.bankName || "INDIAN BANK",
@@ -61,14 +59,12 @@ const AdminSettings = () => {
             : (local.companyEmail || ""),
           invoicePrefix: data.invoicePrefix || local.invoicePrefix || "INV",
           invoiceSequence: data.invoiceSequence !== undefined ? data.invoiceSequence : (local.invoiceSequence || 1),
-          invoicePadding: data.invoicePadding !== undefined ? data.invoicePadding : (local.invoicePadding || 4),
           creditNotePrefix: data.creditNotePrefix || local.creditNotePrefix || "CN",
           creditNoteSequence: data.creditNoteSequence !== undefined ? data.creditNoteSequence : (local.creditNoteSequence || 1),
-          creditNotePadding: data.creditNotePadding !== undefined ? data.creditNotePadding : (local.creditNotePadding || 4),
           quotationNumber:
             data.quotationNumber ||
             local.quotationNumber ||
-            formatSequencePreview(data.quotationPrefix || local.quotationPrefix, "QT", data.quotationSequence ?? local.quotationSequence, data.quotationPadding ?? local.quotationPadding),
+            formatSequencePreview(data.quotationPrefix || local.quotationPrefix, "QT", data.quotationSequence ?? local.quotationSequence),
           expressShippingPrice: data.expressShippingPrice ?? local.expressShippingPrice ?? 190,
           standardShippingPrice: data.standardShippingPrice ?? local.standardShippingPrice ?? 80,
           bankName: data.bankName || local.bankName || "INDIAN BANK",
@@ -135,10 +131,8 @@ const AdminSettings = () => {
       companyEmail: (settings.companyEmail || "").trim(),
       invoicePrefix: (settings.invoicePrefix || "INV").trim().toUpperCase(),
       invoiceSequence: Math.max(1, parseInt(settings.invoiceSequence, 10) || 1),
-      invoicePadding: Math.max(1, Math.min(10, parseInt(settings.invoicePadding, 10) || 4)),
       creditNotePrefix: (settings.creditNotePrefix || "CN").trim().toUpperCase(),
       creditNoteSequence: Math.max(1, parseInt(settings.creditNoteSequence, 10) || 1),
-      creditNotePadding: Math.max(1, Math.min(10, parseInt(settings.creditNotePadding, 10) || 4)),
       quotationNumber: (settings.quotationNumber || "QT-0001").trim(),
       standardShippingPrice: parseFloat(settings.standardShippingPrice) || 0,
       expressShippingPrice: parseFloat(settings.expressShippingPrice) || 0,
@@ -298,20 +292,16 @@ const AdminSettings = () => {
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Minimum Digit Width</label>
-                  <select
-                    name="invoicePadding"
-                    value={settings.invoicePadding || 4}
-                    onChange={handleChange}
-                    className="seq-select-input"
-                  >
-                    <option value="3">3 Digits (e.g. 001)</option>
-                    <option value="4">4 Digits (e.g. 0001)</option>
-                    <option value="5">5 Digits (e.g. 00001)</option>
-                    <option value="6">6 Digits (e.g. 000001)</option>
-                  </select>
+                  <label>Number Format</label>
+                  <input
+                    type="text"
+                    value="4 Digits (e.g. 0001)"
+                    readOnly
+                    disabled
+                    style={{ backgroundColor: "#f8fafc", color: "#475569", cursor: "default" }}
+                  />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    Min width (expands beyond 9999)
+                    Fixed min 4 digits (auto-expands beyond 9999)
                   </small>
                 </div>
               </div>
@@ -321,7 +311,7 @@ const AdminSettings = () => {
                   <span className="seq-preview-label">Live Next Invoice Format:</span>
                 </div>
                 <div className="seq-preview-badge">
-                  {formatSequencePreview(settings.invoicePrefix, "INV", settings.invoiceSequence, settings.invoicePadding)}
+                  {formatSequencePreview(settings.invoicePrefix, "INV", settings.invoiceSequence)}
                 </div>
               </div>
             </div>
@@ -366,20 +356,16 @@ const AdminSettings = () => {
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label>Minimum Digit Width</label>
-                  <select
-                    name="creditNotePadding"
-                    value={settings.creditNotePadding || 4}
-                    onChange={handleChange}
-                    className="seq-select-input"
-                  >
-                    <option value="3">3 Digits (e.g. 001)</option>
-                    <option value="4">4 Digits (e.g. 0001)</option>
-                    <option value="5">5 Digits (e.g. 00001)</option>
-                    <option value="6">6 Digits (e.g. 000001)</option>
-                  </select>
+                  <label>Number Format</label>
+                  <input
+                    type="text"
+                    value="4 Digits (e.g. 0001)"
+                    readOnly
+                    disabled
+                    style={{ backgroundColor: "#f8fafc", color: "#475569", cursor: "default" }}
+                  />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
-                    Min width (expands beyond 9999)
+                    Fixed min 4 digits (auto-expands beyond 9999)
                   </small>
                 </div>
               </div>
@@ -389,7 +375,7 @@ const AdminSettings = () => {
                   <span className="seq-preview-label">Live Next Credit Note Format:</span>
                 </div>
                 <div className="seq-preview-badge">
-                  {formatSequencePreview(settings.creditNotePrefix, "CN", settings.creditNoteSequence, settings.creditNotePadding)}
+                  {formatSequencePreview(settings.creditNotePrefix, "CN", settings.creditNoteSequence)}
                 </div>
               </div>
             </div>

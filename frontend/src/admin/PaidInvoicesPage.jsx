@@ -217,59 +217,167 @@ const PaidInvoicesPage = () => {
     showToast(`Statutory Compliance: Invoice "${inv?.invoiceNumber || ""}" is a paid tax invoice and cannot be deleted.`, "error");
   };
 
-  // Export Filtered Records to CSV Spreadsheet
+  // Export Filtered Records to CSV Spreadsheet with full details & summary count
   const handleExportCSV = () => {
     if (filteredInvoices.length === 0) {
       showToast("No records available to export", "error");
       return;
     }
 
+    const csvEscape = (val) => `"${String(val ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+    // Force Excel to treat phone numbers, dates, and IDs as exact text (prevents 6.38E+09 and ########)
+    const csvText = (val) => {
+      const clean = String(val ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ").trim();
+      return clean ? `"=""${clean}"""` : '""';
+    };
+    const formatAddr = (addr) => {
+      if (!addr) return "";
+      if (typeof addr === "string") return addr.trim();
+      return [
+        addr.address || addr.street || addr.streetAddress || addr.line1,
+        addr.apartment || addr.line2,
+        addr.locality,
+        addr.city,
+        addr.state,
+        addr.postalCode || addr.pincode || addr.zip,
+        addr.country,
+      ]
+        .filter(Boolean)
+        .join(", ");
+    };
+    const formatItems = (items) => {
+      if (!Array.isArray(items) || items.length === 0) return "";
+      return items
+        .map((item, i) => {
+          const name = item.name || item.productName || "Item";
+          const qty = item.quantity ?? item.qty ?? 1;
+          const rate = Number(item.unitPrice ?? item.price ?? 0).toFixed(2);
+          const gst = item.gstPercent ?? 18;
+          const total = Number(item.total ?? item.lineTotal ?? rate * qty).toFixed(2);
+          const sku = item.sku ? ` | SKU: ${item.sku}` : "";
+          const hsn = item.hsn ? ` | HSN: ${item.hsn}` : "";
+          return `${i + 1}. ${name} (Qty: ${qty}, Rate: Rs.${rate}, GST: ${gst}%, Total: Rs.${total}${sku}${hsn})`;
+        })
+        .join(" ; ");
+    };
+
+    const totals = filteredInvoices.reduce(
+      (acc, inv) => {
+        acc.taxable += Number(inv.taxableSubtotal || 0);
+        acc.cgst += Number(inv.cgstTotal || 0);
+        acc.sgst += Number(inv.sgstTotal || 0);
+        acc.igst += Number(inv.igstTotal || 0);
+        acc.tax += Number(inv.totalTax || 0);
+        acc.shipping += Number(inv.shippingCharges || 0);
+        acc.grand += Number(inv.grandTotal || 0);
+        acc.paid += Number(inv.amountPaid ?? inv.grandTotal ?? 0);
+        acc.balance += Number(inv.balanceDue || 0);
+        return acc;
+      },
+      { taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0, shipping: 0, grand: 0, paid: 0, balance: 0 }
+    );
+
     const headers = [
+      "S.No",
       "Invoice Number",
-      "Date",
+      "Source Order #",
+      "Quotation Ref",
+      "Invoice Date & Time",
+      "Due Date",
       "Customer Name",
       "Phone",
       "Email",
       "Company",
       "GSTIN",
+      "Place of Supply",
+      "Supply Type",
+      "Billing Address",
+      "Shipping Address",
       "Payment Mode",
       "Payment Status",
+      "Document Status",
+      "Payment Terms",
+      "Payment Reference",
       "Items Count",
+      "Items Details",
       "Taxable Value (INR)",
       "CGST (INR)",
       "SGST (INR)",
       "IGST (INR)",
       "Total Tax (INR)",
       "Shipping (INR)",
-      "Grand Total (INR)"
+      "Grand Total (INR)",
+      "Amount Paid (INR)",
+      "Balance Due (INR)",
+      "Notes"
     ];
 
-    const csvRows = [headers.join(",")];
+    const csvRows = [
+      [csvEscape("ETOSM Technology - Paid Invoices Report"), csvEscape(`Paid Invoices Count: ${filteredInvoices.length}`), csvEscape(`Exported: ${new Date().toLocaleString("en-IN")}`)].join(","),
+      "",
+      headers.join(",")
+    ];
 
-    filteredInvoices.forEach((inv) => {
+    filteredInvoices.forEach((inv, idx) => {
+      const invDt = inv.invoiceDate || inv.createdAt;
+      const phoneVal = inv.customerPhone || inv.billingAddress?.phone || inv.shippingAddress?.phone || "";
+      const shippingAddrStr = formatAddr(inv.shippingAddress);
+      const billingAddrStr = formatAddr(inv.billingAddress) || shippingAddrStr;
       const row = [
-        `"${inv.invoiceNumber || ""}"`,
-        `"${inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString("en-IN") : ""}"`,
-        `"${(inv.customerName || "").replace(/"/g, '""')}"`,
-        `"${inv.customerPhone || ""}"`,
-        `"${inv.customerEmail || ""}"`,
-        `"${(inv.customerCompany || "").replace(/"/g, '""')}"`,
-        `"${inv.customerGstin || ""}"`,
-        `"${inv.paymentMode || "UPI"}"`,
-        `"${inv.paymentStatus || "Paid"}"`,
-        inv.items ? inv.items.length : 1,
+        idx + 1,
+        csvEscape(inv.invoiceNumber || ""),
+        csvEscape(inv.sourceOrderNumber || ""),
+        csvEscape(inv.quotationReference || ""),
+        csvText(invDt ? new Date(invDt).toLocaleString("en-IN") : ""),
+        csvText(inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-IN") : ""),
+        csvEscape(inv.customerName || ""),
+        csvText(phoneVal),
+        csvEscape(inv.customerEmail || ""),
+        csvEscape(inv.customerCompany || ""),
+        csvText(inv.customerGstin || ""),
+        csvEscape(inv.placeOfSupply || ""),
+        csvEscape(inv.isInterState ? "Inter-State (IGST)" : "Intra-State (CGST+SGST)"),
+        csvEscape(billingAddrStr),
+        csvEscape(shippingAddrStr),
+        csvEscape(inv.paymentMode || "UPI"),
+        csvEscape(inv.paymentStatus || "Paid"),
+        csvEscape(inv.documentStatus || inv.status || "Settled"),
+        csvEscape(inv.paymentTerms || ""),
+        csvText(inv.paymentReference || inv.razorpayPaymentId || ""),
+        Array.isArray(inv.items) ? inv.items.length : 1,
+        csvEscape(formatItems(inv.items)),
         Number(inv.taxableSubtotal || 0).toFixed(2),
         Number(inv.cgstTotal || 0).toFixed(2),
         Number(inv.sgstTotal || 0).toFixed(2),
         Number(inv.igstTotal || 0).toFixed(2),
         Number(inv.totalTax || 0).toFixed(2),
         Number(inv.shippingCharges || 0).toFixed(2),
-        Number(inv.grandTotal || 0).toFixed(2)
+        Number(inv.grandTotal || 0).toFixed(2),
+        Number(inv.amountPaid ?? inv.grandTotal ?? 0).toFixed(2),
+        Number(inv.balanceDue || 0).toFixed(2),
+        csvEscape(inv.notes || "")
       ];
       csvRows.push(row.join(","));
     });
 
-    const csvString = csvRows.join("\n");
+    const totalRow = [
+      "",
+      csvEscape(`TOTAL (Paid Invoices Count: ${filteredInvoices.length})`),
+      ...Array(20).fill(""),
+      totals.taxable.toFixed(2),
+      totals.cgst.toFixed(2),
+      totals.sgst.toFixed(2),
+      totals.igst.toFixed(2),
+      totals.tax.toFixed(2),
+      totals.shipping.toFixed(2),
+      totals.grand.toFixed(2),
+      totals.paid.toFixed(2),
+      totals.balance.toFixed(2),
+      ""
+    ];
+    csvRows.push(totalRow.join(","));
+
+    const csvString = "\uFEFF" + csvRows.join("\n");
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -281,6 +389,7 @@ const PaidInvoicesPage = () => {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     showToast(`Exported ${filteredInvoices.length} paid invoices to CSV`);
   };
 
@@ -349,7 +458,7 @@ const PaidInvoicesPage = () => {
               <FileText size={22} />
             </div>
             <div className="pi-kpi-info">
-              <h3>{stats.totalCount}</h3>
+              <h3>{searchTerm.trim() ? filteredInvoices.length : stats.totalCount}</h3>
               <p>Paid Invoices Count</p>
             </div>
           </div>

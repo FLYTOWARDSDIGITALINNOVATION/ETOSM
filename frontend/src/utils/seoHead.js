@@ -339,6 +339,11 @@ export function applyProductSeoHead(product, slugOrId) {
     document.head.appendChild(canonicalEl);
   }
   canonicalEl.href = canonicalUrl;
+  upsertMetaTag(
+    "name",
+    "google-site-verification",
+    override?.googleSiteVerification || "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY"
+  );
 
   upsertMetaTag("property", "og:locale", "en_US");
   upsertMetaTag("property", "og:type", "product");

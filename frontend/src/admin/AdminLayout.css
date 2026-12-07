@@ -29,6 +29,21 @@
   width: 80px;
 }
 
+.admin-sidebar.closed .sidebar-header {
+  justify-content: center;
+  padding: 24px 12px;
+}
+
+.admin-sidebar.closed .sidebar-nav {
+  padding: 20px 10px;
+}
+
+.admin-sidebar.closed .nav-item,
+.admin-sidebar.closed .logout-btn {
+  justify-content: center;
+  padding: 13px 0;
+}
+
 .sidebar-header {
   padding: 30px 20px;
   display: flex;
@@ -91,6 +106,10 @@
   font-family: 'Plus Jakarta Sans', sans-serif;
   width: 100%;
   box-sizing: border-box;
+}
+
+.nav-item svg {
+  flex-shrink: 0;
 }
 
 .nav-item:hover {

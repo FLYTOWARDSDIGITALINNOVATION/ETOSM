@@ -888,8 +888,7 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
   const fallbackCreditNoteNumber = formatDocumentNumberFromSettings(
     liveSettings?.creditNotePrefix,
     "CN",
-    liveSettings?.creditNoteSequence,
-    liveSettings?.creditNotePadding
+    liveSettings?.creditNoteSequence
   );
 
   const drawFallbackLogo = (x, y) => {

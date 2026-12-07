@@ -15,6 +15,7 @@ import {
   PRODUCT_SLUG_REWRITES,
   removeSeoJsonLd,
 } from "../utils/seoHead";
+import { resolveEffectiveProductUnitPrice } from "../utils/orderPricing";
 import "./ProductDetailPage.css";
 
 // ── Smart Description Renderer ──────────────────────────────────────────────
@@ -580,19 +581,7 @@ const ProductDetailPage = () => {
   const handleBuyNow = () => {
     if (!product || isOutOfStock) return;
     const finalQty = Math.max(1, Number(quantity) || 1);
-
-    // Calculate dynamic price based on discount logic
-    const now = new Date();
-    const isDiscountActive =
-      product.discountPercent > 0 &&
-      product.discountStart &&
-      product.discountEnd &&
-      now >= new Date(product.discountStart) &&
-      now <= new Date(product.discountEnd);
-
-    const finalPrice = isDiscountActive
-      ? (product.price * (1 - product.discountPercent / 100))
-      : product.price;
+    const finalPrice = resolveEffectiveProductUnitPrice(product);
 
     const buyNowPayload = {
       ...product,

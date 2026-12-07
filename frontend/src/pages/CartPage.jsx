@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { Trash2, ChevronLeft } from "lucide-react";
 import Header from "../components/Header";
+import { calculateOrderTotals, calculateLineItemTotals } from "../utils/orderPricing";
 import "./CartPage.css";
 
 const CartPage = () => {
@@ -11,16 +12,7 @@ const CartPage = () => {
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem("user"));
 
-  const subtotal = cart.reduce(
-    (acc, item) => acc + (Number(item.unitPrice || item.price) * Number(item.qty)),
-    0
-  );
-
-  const tax = cart.reduce(
-    (acc, item) => acc + (Number(item.unitPrice || item.price) * Number(item.qty) * (Number(item.gstPercent !== undefined ? item.gstPercent : 18) / 100)),
-    0
-  );
-  const total = subtotal + tax;
+  const { subtotal, tax, total } = calculateOrderTotals(cart, 0);
 
   const handleCheckout = () => {
     if (!user) {
@@ -129,7 +121,7 @@ const CartPage = () => {
 
                         <div className="current-price">
                           <span className="price-main">
-                            ₹{(Number(item.unitPrice || item.price) * Number(item.qty)).toFixed(2)}
+                            ₹{calculateLineItemTotals(item).lineSubtotal.toFixed(2)}
                           </span>
                           <span className="price-gst-note">
                             (excl. {item.gstPercent !== undefined ? item.gstPercent : 18}% GST)

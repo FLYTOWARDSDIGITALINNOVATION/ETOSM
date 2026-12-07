@@ -91,10 +91,10 @@ export async function fetchLiveStoreSettings() {
 }
 
 /**
- * Formats a document number (Invoice / Credit Note / Quotation) using Admin Settings prefix,
- * sequence counter, and zero-padding width.
+ * Formats a document number (Invoice / Credit Note / Quotation) using Admin Settings prefix
+ * and sequence counter with a fixed minimum width of 4 digits (auto-expanding beyond 9999).
  */
-export function formatDocumentNumberFromSettings(prefixValue, fallbackPrefix, sequenceValue, paddingValue) {
+export function formatDocumentNumberFromSettings(prefixValue, fallbackPrefix, sequenceValue) {
   const now = new Date();
   const yr = now.getFullYear();
   const fyStart = now.getMonth() >= 3 ? yr : yr - 1;
@@ -108,6 +108,5 @@ export function formatDocumentNumberFromSettings(prefixValue, fallbackPrefix, se
       .replace(/\{FY\}/g, fy)
       .replace(/[-/\s]+$/g, "") || fallbackPrefix;
   const seq = Math.max(1, Number(sequenceValue) || 1);
-  const pad = Math.max(1, Math.min(10, Number(paddingValue) || 4));
-  return `${pfx}-${String(seq).padStart(pad, "0")}`;
+  return `${pfx}-${String(seq).padStart(4, "0")}`;
 }

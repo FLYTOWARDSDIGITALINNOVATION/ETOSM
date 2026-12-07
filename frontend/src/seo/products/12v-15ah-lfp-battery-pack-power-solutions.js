@@ -11,6 +11,7 @@ export const LFP_12V_15AH_BATTERY_PACK_SEO = {
     twitterTitle: "12v&15ah LFP Battery Pack Power Solutions",
     canonicalUrl:
       "https://etosmtechnology.in/product/12v-15ah-lfp-battery-pack-power-solutions",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
     siteName: "ETOSM Technology",
     ogUpdatedTime: "2026-11-08T20:03:57+05:30",
     images: [

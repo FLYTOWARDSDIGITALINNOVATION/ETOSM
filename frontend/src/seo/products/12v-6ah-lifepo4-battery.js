@@ -10,6 +10,7 @@ export const LIFEPO4_12V_6AH_BATTERY_SEO = {
       "Need a compact rechargeable battery? Explore the 12V 6Ah LiFePO4 battery at EToSM Technology for compatible power applications and a practical power solution.",
     keywords: "12v 6ah lifepo4 battery",
     canonicalUrl: "https://etosmtechnology.in/product/12v-6ah-lifepo4-battery",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
     siteName: "ETOSM Technology",
     ogUpdatedTime: "2026-11-08T20:03:57+05:30",
     images: [

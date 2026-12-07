@@ -190,8 +190,7 @@ const CreditNotesPage = () => {
     return formatDocumentNumberFromSettings(
       local?.creditNotePrefix,
       "CN",
-      Math.max(Number(local?.creditNoteSequence) || 1, creditNotes.length + 1),
-      local?.creditNotePadding
+      Math.max(Number(local?.creditNoteSequence) || 1, creditNotes.length + 1)
     );
   };
 

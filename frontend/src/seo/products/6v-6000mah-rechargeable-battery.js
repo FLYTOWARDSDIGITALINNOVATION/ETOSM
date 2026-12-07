@@ -10,6 +10,7 @@ export const RECHARGEABLE_6V_6000MAH_BATTERY_SEO = {
     keywords: "6v&6000mah rechargeable battery",
     canonicalUrl:
       "https://etosmtechnology.in/product/6v-6000mah-rechargeable-battery",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
     siteName: "ETOSM Technology",
     ogUpdatedTime: "2026-11-08T20:03:57+05:30",
     images: [

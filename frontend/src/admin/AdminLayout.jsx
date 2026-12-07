@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import API_BASE_URL from "../apiConfig";
 import { cacheGet, setCachedAdminProducts, getAdminSectionCache, setAdminSectionCache, clearAdminSectionCaches } from "../utils/dataCache";
+import { recordUserLogout } from "../utils/authSession";
 import {
   Menu,
   X,
@@ -212,9 +213,8 @@ const AdminLayout = ({ children }) => {
     setShowLogoutModal(true);
   };
 
-  const handleConfirmLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const handleConfirmLogout = async () => {
+    await recordUserLogout();
     localStorage.removeItem("admin_dashboard_cache");
     localStorage.removeItem("admin_products_management_cache");
     clearAdminSectionCaches();
@@ -360,15 +360,17 @@ const AdminLayout = ({ children }) => {
       {/* Sidebar */}
       <aside className={`admin-sidebar ${sidebarOpen ? "open" : "closed"}`}>
         <div className="sidebar-header">
-          <div className="logo-section">
-            <img
-              src="/logo1.png"
-              alt="Logo"
-              className="sidebar-logo"
-              onClick={() => handleNavigate("/")}
-              style={{ cursor: 'pointer', height: '40px' }}
-            />
-          </div>
+          {sidebarOpen && (
+            <div className="logo-section">
+              <img
+                src="/logo1.png"
+                alt="Logo"
+                className="sidebar-logo"
+                onClick={() => handleNavigate("/")}
+                style={{ cursor: 'pointer', height: '40px' }}
+              />
+            </div>
+          )}
           <button
             className="toggle-btn"
             onClick={() => setSidebarOpen(!sidebarOpen)}

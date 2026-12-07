@@ -294,8 +294,7 @@ const QuotationManagementPage = () => {
       .replace(/\{FY\}/g, fy)
       .replace(/[-/\s]+$/g, "") || "QT";
     const seq = Math.max(Number(local?.quotationSequence) || 1, quotations.length + 1);
-    const pad = Number(local?.quotationPadding) || 4;
-    return `${pfx}-${String(seq).padStart(pad, "0")}`;
+    return `${pfx}-${String(seq).padStart(4, "0")}`;
   };
 
   // Open Builder to Create New

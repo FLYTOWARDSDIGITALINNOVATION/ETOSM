@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useWishlist } from "../context/WishlistContext";
 import { useCart } from "../context/CartContext";
 import Header from "../components/Header";
+import { recordUserLogout } from "../utils/authSession";
 import {
   FaUserCircle, FaBoxOpen, FaMapMarkerAlt,
   FaSignOutAlt, FaEdit, FaPlus,
@@ -62,9 +63,8 @@ const Profile = () => {
       .catch(() => setUser(userLocal));
   }, [userEmail, setWishlist]);
 
-  const logout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
+  const logout = async () => {
+    await recordUserLogout();
     localStorage.removeItem("cart");
     window.location.href = "/";
   };

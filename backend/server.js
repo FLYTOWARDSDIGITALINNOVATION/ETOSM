@@ -12,6 +12,16 @@ const crypto = require("crypto");
 const { OAuth2Client } = require("google-auth-library");
 const nodemailer = require("nodemailer");
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
+const {
+  calculateOrderTotals,
+  resolveItemUnitPrice,
+  resolveEffectiveProductUnitPrice,
+  parsePositiveIntQty,
+  roundCurrency,
+} = require("../frontend/src/utils/orderPricing.js");
+const {
+  validateAddressDetails,
+} = require("../frontend/src/utils/addressValidation.js");
 
 // Set up Nodemailer with custom SMTP, Gmail (App Password), or Ethereal for testing
 let transporter;
@@ -105,6 +115,12 @@ mongoose
     await seedAdminUser();
     await seedSubcategories();
     await normalizeInvoiceNumbers();
+    if ((await PaidInvoice.estimatedDocumentCount()) === 0) {
+      await reconcilePaidInvoicesCollection();
+    }
+    if ((await ShippingLabel.estimatedDocumentCount()) === 0) {
+      await reconcileShippingLabelsCollection();
+    }
   })
   .catch((err) => console.log(err));
 
@@ -301,7 +317,7 @@ const addressSchema = new mongoose.Schema({
   label: String,
   address: String,
   isDefault: Boolean,
-});
+}, { timestamps: true });
 
 const userSchema = new mongoose.Schema({
   name: String,
@@ -309,9 +325,21 @@ const userSchema = new mongoose.Schema({
   password: String,
   isAdmin: { type: Boolean, default: false },
   addresses: [addressSchema],
-});
+  lastLoginAt: { type: Date, default: null },
+  lastLogoutAt: { type: Date, default: null },
+  emailVerified: { type: Boolean, default: true },
+}, { timestamps: true });
 
 const User = mongoose.model("User", userSchema);
+
+const signupOtpSchema = new mongoose.Schema({
+  email: { type: String, required: true, unique: true },
+  name: { type: String, default: "" },
+  password: { type: String, required: true },
+  otp: { type: String, required: true },
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true });
+const SignupOtp = mongoose.model("SignupOtp", signupOtpSchema, "signupotps");
 
 // CUSTOMER SCHEMA (Admin Module 6: Customer Management)
 const customerSchema = new mongoose.Schema({
@@ -328,7 +356,7 @@ const customerSchema = new mongoose.Schema({
   isRegistered: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
-});
+}, { timestamps: true });
 customerSchema.index({ phone: 1 });
 customerSchema.index({ email: 1 });
 customerSchema.index({ name: 1 });
@@ -339,7 +367,7 @@ const Customer = mongoose.model("Customer", customerSchema);
 const categorySchema = new mongoose.Schema({
   name: { type: String, unique: true },
   subcategories: { type: [String], default: [] }
-});
+}, { timestamps: true });
 const Category = mongoose.model("Category", categorySchema);
 
 function generateSlug(name) {
@@ -426,7 +454,7 @@ const productSchema = new mongoose.Schema({
   productId: { type: String, trim: true },
 
   specifications: [{ label: String, value: String }],
-});
+}, { timestamps: true });
 
 // Add indexes for dashboard query performance
 productSchema.index({ discountPercent: 1, discountStart: 1, discountEnd: 1 });
@@ -714,9 +742,37 @@ const orderSchema = new mongoose.Schema({
   isInterState: { type: Boolean, default: false }, // ✅ Inter-State (IGST) vs Intra-State (CGST+SGST)
   status: { type: String, default: "Ordered" },
   createdAt: { type: Date, default: Date.now },
-});
+}, { timestamps: true });
 
 orderSchema.index({ createdAt: -1 });
+orderSchema.post("save", async function (doc) {
+  try {
+    await syncOrderToPaidInvoice(doc);
+    await syncShippingLabelForSource("order", doc);
+  } catch (err) {
+    console.error("PaidInvoice/ShippingLabel order save sync error:", err);
+  }
+});
+orderSchema.post("findOneAndUpdate", async function (doc) {
+  try {
+    if (doc) {
+      await syncOrderToPaidInvoice(doc);
+      await syncShippingLabelForSource("order", doc);
+    }
+  } catch (err) {
+    console.error("PaidInvoice/ShippingLabel order update sync error:", err);
+  }
+});
+orderSchema.post("findOneAndDelete", async function (doc) {
+  try {
+    if (doc && doc._id) {
+      await PaidInvoice.deleteOne({ _id: doc._id, isFromOrder: true });
+      await ShippingLabel.deleteMany({ sourceType: "order", sourceId: String(doc._id), customized: false });
+    }
+  } catch (err) {
+    console.error("PaidInvoice/ShippingLabel order delete sync error:", err);
+  }
+});
 const Order = mongoose.model("Order", orderSchema);
 
 // CART
@@ -732,7 +788,7 @@ const cartSchema = new mongoose.Schema({
   gstPercent: { type: Number, default: 18 },
   stock: Number,          // ✅ Added stock
   sku: { type: Number, default: null }, // ✅ Added sku
-});
+}, { timestamps: true });
 const Cart = mongoose.model("Cart", cartSchema);
 
 // WISHLIST
@@ -742,7 +798,7 @@ const wishlistSchema = new mongoose.Schema({
   name: String,
   price: Number,
   image: String,
-});
+}, { timestamps: true });
 const Wishlist = mongoose.model("Wishlist", wishlistSchema);
 
 // REVIEW
@@ -754,7 +810,7 @@ const reviewSchema = new mongoose.Schema({
   comment: String,
   images: [String],
   createdAt: { type: Date, default: Date.now },
-});
+}, { timestamps: true });
 const Review = mongoose.model("Review", reviewSchema);
 
 // GOOGLE REVIEW
@@ -765,7 +821,7 @@ const googleReviewSchema = new mongoose.Schema({
   text: String,
   isApproved: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
-});
+}, { timestamps: true });
 const GoogleReview = mongoose.model("GoogleReview", googleReviewSchema);
 
 // CUSTOMER SUPPORT
@@ -778,7 +834,7 @@ const chatMessageSchema = new mongoose.Schema({
   text: { type: String, required: true },
   image: String,
   timestamp: { type: Date, default: Date.now },
-});
+}, { timestamps: true });
 
 const chatSchema = new mongoose.Schema({
   userEmail: { type: String, required: true },
@@ -786,7 +842,7 @@ const chatSchema = new mongoose.Schema({
   subject: String,
   messages: [chatMessageSchema],
   lastUpdated: { type: Date, default: Date.now },
-});
+}, { timestamps: true });
 
 const Chat = mongoose.model("Chat", chatSchema);
 
@@ -799,7 +855,7 @@ const supportSchema = new mongoose.Schema({
   reply: String,
   replyAt: Date,
   createdAt: { type: Date, default: Date.now },
-});
+}, { timestamps: true });
 const Support = mongoose.model("Support", supportSchema);
 
 // OFFLINE / INTERNAL PRODUCTS MASTER (BUG-002 - Separate from public website storefront)
@@ -817,7 +873,7 @@ const offlineProductSchema = new mongoose.Schema({
   isActive: { type: Boolean, default: true },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
-});
+}, { timestamps: true });
 const OfflineProduct = mongoose.model("OfflineProduct", offlineProductSchema);
 
 // SETTINGS
@@ -826,13 +882,10 @@ const settingsSchema = new mongoose.Schema({
   companyEmail: { type: String, default: "" },
   invoicePrefix: { type: String, default: "INV" },
   invoiceSequence: { type: Number, default: 1 },
-  invoicePadding: { type: Number, default: 4 },
   creditNotePrefix: { type: String, default: "CN" },
   creditNoteSequence: { type: Number, default: 1 },
-  creditNotePadding: { type: Number, default: 4 },
   quotationPrefix: { type: String, default: "QT" },
   quotationSequence: { type: Number, default: 1 },
-  quotationPadding: { type: Number, default: 4 },
   quotationNumber: { type: String, default: "QT-0001" },
   expressShippingPrice: { type: Number, default: 190 },
   standardShippingPrice: { type: Number, default: 80 },
@@ -841,7 +894,7 @@ const settingsSchema = new mongoose.Schema({
   ifscCode: { type: String, default: "IDIB000T038" },
   bankBranch: { type: String, default: "" },
   upiId: { type: String, default: "etosm@indianbk" }
-}, { strict: false });
+}, { strict: false, timestamps: true });
 const Settings = mongoose.model("Settings", settingsSchema);
 
 async function getSettingsBankDetails() {
@@ -955,7 +1008,7 @@ const quotationSchema = new mongoose.Schema({
   },
   preparedBy: { type: String, default: "Sales & Tech Support" },
   createdAt: { type: Date, default: Date.now }
-});
+}, { timestamps: true });
 quotationSchema.index({ createdAt: -1 });
 const Quotation = mongoose.model("Quotation", quotationSchema);
 
@@ -1077,9 +1130,497 @@ const invoiceSchema = new mongoose.Schema({
     upiId: { type: String, default: "etosm@indianbk" }
   },
   createdAt: { type: Date, default: Date.now }
-});
+}, { timestamps: true });
 invoiceSchema.index({ createdAt: -1 });
+const paidInvoiceSchema = invoiceSchema.clone();
+paidInvoiceSchema.add({ isFromOrder: { type: Boolean, default: false } });
+const PaidInvoice = mongoose.model("PaidInvoice", paidInvoiceSchema, "paidinvoices");
+
+function isPaidInvoiceDoc(doc) {
+  return Boolean(
+    doc &&
+    doc.paymentStatus === "Paid" &&
+    doc.documentStatus !== "Cancelled" &&
+    doc.status !== "Cancelled"
+  );
+}
+
+function getOrderDerivedInvoiceNumber(order) {
+  return order.invoiceNumber || `INV-${order._id.toString().slice(-6).toUpperCase()}`;
+}
+
+function convertOrderToPaidInvoiceDoc(o, settingsBank) {
+  const invNum = getOrderDerivedInvoiceNumber(o);
+  const unitPrice = Number(o.price) || 0;
+  const qty = Number(o.quantity) || 1;
+  const shippingRaw = Number(o.shippingCost ?? o.shippingCharges ?? 0) || 0;
+  const total = Number(o.totalAmount) || (unitPrice * qty + shippingRaw);
+  const productGross = Math.max(0, total - shippingRaw);
+  const derivedItemGstPct = (o.gstPercent !== undefined && o.gstPercent !== null)
+    ? Number(o.gstPercent)
+    : (Number(o.price) > 0 && Number(o.tax) > 0
+        ? Math.round((Number(o.tax) / Number(o.price)) * 100)
+        : 18);
+  const itemTax = (o.tax !== undefined && o.tax !== null)
+    ? Number(o.tax)
+    : Number(((productGross * derivedItemGstPct) / (100 + derivedItemGstPct)).toFixed(2));
+  const itemTaxable = Number((productGross - itemTax).toFixed(2));
+
+  const shippingGstPct = (o.shippingGstPercent !== undefined && o.shippingGstPercent !== null)
+    ? Number(o.shippingGstPercent)
+    : derivedItemGstPct;
+  const shippingTaxable = shippingRaw > 0
+    ? (shippingGstPct > 0 ? Number((shippingRaw / (1 + shippingGstPct / 100)).toFixed(2)) : shippingRaw)
+    : 0;
+  const shippingTax = Number((shippingRaw - shippingTaxable).toFixed(2));
+  const taxable = Number((itemTaxable + shippingTaxable).toFixed(2));
+  const tax = Number((itemTax + shippingTax).toFixed(2));
+
+  let custName = o.userName || "Customer";
+  let custPhone = o.phone || "";
+  let custEmail = o.userEmail || "";
+  let custAddr = "";
+  let shipName = custName;
+  let shipPhone = custPhone;
+  let shipAddr = "";
+
+  if (o.shippingAddress) {
+    if (typeof o.shippingAddress === "object") {
+      shipName = `${o.shippingAddress.firstName || ""} ${o.shippingAddress.lastName || ""}`.trim() || custName;
+      shipPhone = o.shippingAddress.phone || custPhone;
+      shipAddr = [o.shippingAddress.address, o.shippingAddress.apartment, o.shippingAddress.locality, o.shippingAddress.city, o.shippingAddress.state, o.shippingAddress.postalCode || o.shippingAddress.zipCode].filter(Boolean).join(", ");
+    } else {
+      shipAddr = String(o.shippingAddress);
+    }
+  }
+
+  if (o.billingAddress) {
+    if (typeof o.billingAddress === "object") {
+      custName = `${o.billingAddress.firstName || ""} ${o.billingAddress.lastName || ""}`.trim() || custName;
+      custPhone = o.billingAddress.phone || custPhone;
+      custEmail = o.billingAddress.email || custEmail;
+      custAddr = [o.billingAddress.address, o.billingAddress.apartment, o.billingAddress.locality, o.billingAddress.city, o.billingAddress.state, o.billingAddress.postalCode || o.billingAddress.zipCode].filter(Boolean).join(", ");
+    } else {
+      custAddr = String(o.billingAddress);
+    }
+  } else {
+    custName = shipName;
+    custPhone = shipPhone;
+    custAddr = shipAddr;
+  }
+
+  let payMode = "UPI / Online";
+  if (o.paymentMethod === "gpay") payMode = "UPI / GPay";
+  else if (o.paymentMethod === "razorpay") payMode = "Razorpay";
+  else if (o.paymentMethod === "cod") payMode = "Cash on Delivery";
+  else if (o.paymentMethod) payMode = o.paymentMethod.toUpperCase();
+
+  const detectedPos = detectPlaceOfSupply({
+    gstin: o.billingAddress?.gstin || o.customerGstin || "",
+    state: o.placeOfSupply && o.placeOfSupply !== "33 - Tamil Nadu" ? o.placeOfSupply : (o.billingAddress?.state || o.shippingAddress?.state || ""),
+    pincode: o.billingAddress?.postalCode || o.shippingAddress?.postalCode || o.shippingAddress?.zipCode || "",
+    address: `${custAddr} ${shipAddr}`
+  });
+
+  const isInterState = detectedPos.isInterState;
+  const pos = detectedPos.placeOfSupply;
+  const roundedTotal = Math.round(total);
+
+  return {
+    _id: o._id,
+    isFromOrder: true,
+    invoiceNumber: invNum,
+    sourceOrderNumber: o.razorpayOrderId || o.invoiceNumber || `ORD-${o._id.toString().slice(-6).toUpperCase()}`,
+    quotationReference: "",
+    orderId: String(o._id),
+    invoiceDate: o.createdAt || new Date(),
+    dueDate: o.createdAt || new Date(),
+    paymentTerms: "Due on Receipt",
+    customerName: custName,
+    customerEmail: custEmail,
+    customerPhone: custPhone,
+    customerCompany: "",
+    customerAddress: custAddr,
+    customerGstin: "",
+    placeOfSupply: pos,
+    shippingSameAsBilling: o.billingSameAsShipping !== false,
+    shippingName: shipName,
+    shippingPhone: shipPhone,
+    shippingAddress: shipAddr || custAddr,
+    paymentMode: payMode,
+    documentStatus: "Settled",
+    status: "Settled",
+    paymentStatus: "Paid",
+    amountPaid: roundedTotal,
+    balanceAmount: 0,
+    items: [
+      {
+        productId: o.productId || "PRD-ONLINE",
+        name: o.productName || "Product Item",
+        description: o.variation ? `Variation: ${o.variation}` : "",
+        quantity: qty,
+        unitPrice: Number((itemTaxable / qty).toFixed(2)),
+        baseUnitPrice: Number((itemTaxable / qty).toFixed(2)),
+        discountPercent: 0,
+        discountAmount: 0,
+        taxableAmount: itemTaxable,
+        gstPercent: derivedItemGstPct,
+        cgstAmount: isInterState ? 0 : Number((itemTax / 2).toFixed(2)),
+        sgstAmount: isInterState ? 0 : Number((itemTax / 2).toFixed(2)),
+        igstAmount: isInterState ? itemTax : 0,
+        totalAmount: Number((itemTaxable + itemTax).toFixed(2))
+      }
+    ],
+    grossSubtotal: itemTaxable,
+    totalDiscount: 0,
+    taxableSubtotal: taxable,
+    totalTax: tax,
+    isInterState,
+    cgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
+    sgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
+    igstTotal: isInterState ? tax : 0,
+    shippingCharges: shippingRaw,
+    shippingTaxInclusive: shippingRaw > 0,
+    shippingGstPercent: shippingRaw > 0 ? shippingGstPct : 0,
+    shippingTaxable,
+    shippingTax,
+    shippingCgst: isInterState ? 0 : Number((shippingTax / 2).toFixed(2)),
+    shippingSgst: isInterState ? 0 : Number((shippingTax / 2).toFixed(2)),
+    shippingIgst: isInterState ? shippingTax : 0,
+    shippingSacCode: "996812",
+    sourceOrderTotal: total,
+    roundOff: 0,
+    grandTotal: roundedTotal,
+    notes: "Auto-synced from verified customer order transaction.",
+    bankDetails: settingsBank,
+    createdAt: o.createdAt || new Date()
+  };
+}
+
+async function upsertPaidInvoiceDoc(doc) {
+  if (!doc || !doc._id) return;
+  if (doc.invoiceNumber) {
+    await PaidInvoice.deleteMany({
+      invoiceNumber: doc.invoiceNumber,
+      _id: { $ne: doc._id }
+    });
+  }
+  const payload = { ...doc };
+  delete payload._id;
+  delete payload.__v;
+  await PaidInvoice.findByIdAndUpdate(
+    doc._id,
+    { $set: payload },
+    { upsert: true }
+  );
+}
+
+async function syncPaidInvoice(docOrId) {
+  if (!docOrId) return;
+  const doc = typeof docOrId.toObject === "function" ? docOrId.toObject() : docOrId;
+  if (typeof doc === "string" || doc instanceof mongoose.Types.ObjectId) {
+    await PaidInvoice.findByIdAndDelete(doc);
+    return;
+  }
+  if (!doc._id) return;
+  if (isPaidInvoiceDoc(doc)) {
+    await upsertPaidInvoiceDoc({ ...doc, isFromOrder: Boolean(doc.isFromOrder) });
+  } else {
+    await PaidInvoice.findByIdAndDelete(doc._id);
+  }
+}
+
+async function syncOrderToPaidInvoice(orderDocOrId) {
+  if (!orderDocOrId) return;
+  const order = typeof orderDocOrId.toObject === "function" ? orderDocOrId.toObject() : orderDocOrId;
+  if (!order || !order._id) return;
+  if (["Cancelled", "Refunded"].includes(order.status)) {
+    await PaidInvoice.deleteOne({ _id: order._id, isFromOrder: true });
+    return;
+  }
+  const invNum = getOrderDerivedInvoiceNumber(order);
+  const ownedByInvoice = await Invoice.exists({ invoiceNumber: invNum });
+  if (ownedByInvoice) {
+    return;
+  }
+  const settingsBank = await getSettingsBankDetails();
+  const converted = convertOrderToPaidInvoiceDoc(order, settingsBank);
+  await upsertPaidInvoiceDoc(converted);
+}
+
+async function reconcilePaidInvoicesCollection() {
+  try {
+    const settingsBank = await getSettingsBankDetails();
+    const eligibleInvoices = await Invoice.find({
+      paymentStatus: "Paid",
+      documentStatus: { $ne: "Cancelled" },
+      status: { $ne: "Cancelled" }
+    }).lean();
+
+    const existingInvNumbers = new Set(eligibleInvoices.map((i) => i.invoiceNumber));
+    const paidOrders = await Order.find({ status: { $nin: ["Cancelled", "Refunded"] } }).lean();
+    const convertedOrders = paidOrders
+      .filter((o) => !existingInvNumbers.has(getOrderDerivedInvoiceNumber(o)))
+      .map((o) => convertOrderToPaidInvoiceDoc(o, settingsBank));
+
+    const allEligible = [
+      ...eligibleInvoices.map((inv) => ({ ...inv, isFromOrder: false })),
+      ...convertedOrders
+    ];
+    const eligibleIds = allEligible.map((inv) => inv._id);
+    await PaidInvoice.deleteMany(
+      eligibleIds.length > 0 ? { _id: { $nin: eligibleIds } } : {}
+    );
+    for (const inv of allEligible) {
+      await upsertPaidInvoiceDoc(inv);
+    }
+  } catch (err) {
+    console.warn("reconcilePaidInvoicesCollection note:", err.message);
+  }
+}
+
+invoiceSchema.post("save", async function (doc) {
+  try {
+    await syncPaidInvoice(doc);
+    await syncShippingLabelForSource("invoice", doc);
+  } catch (err) {
+    console.error("PaidInvoice/ShippingLabel save sync error:", err);
+  }
+});
+
+invoiceSchema.post("findOneAndUpdate", async function (doc) {
+  try {
+    if (doc) {
+      await syncPaidInvoice(doc);
+      await syncShippingLabelForSource("invoice", doc);
+    }
+  } catch (err) {
+    console.error("PaidInvoice/ShippingLabel update sync error:", err);
+  }
+});
+
+invoiceSchema.post("findOneAndDelete", async function (doc) {
+  try {
+    if (doc && doc._id) {
+      await PaidInvoice.findByIdAndDelete(doc._id);
+      await ShippingLabel.deleteMany({ sourceType: "invoice", sourceId: String(doc._id), customized: false });
+    }
+  } catch (err) {
+    console.error("PaidInvoice/ShippingLabel delete sync error:", err);
+  }
+});
+
 const Invoice = mongoose.model("Invoice", invoiceSchema);
+
+// SHIPPING LABELS SCHEMA (Admin Module 9: 6x4 Thermal Shipping Labels)
+const shippingLabelSchema = new mongoose.Schema({
+  sourceType: { type: String, enum: ["order", "invoice", "manual"], default: "order" },
+  sourceId: { type: String, default: "" },
+  documentNumber: { type: String, default: "" },
+  senderName: { type: String, default: "EToSM Technology" },
+  senderAddr1: { type: String, default: "2/167, Ramapuram, Tiruchengodu, Namakkal, Tamil Nadu," },
+  senderPincode: { type: String, default: "637202" },
+  customerId: { type: String, default: "" },
+  senderPhone: { type: String, default: "8807080216" },
+  receiverName: { type: String, default: "" },
+  receiverAddr1: { type: String, default: "" },
+  receiverAddr2: { type: String, default: "" },
+  receiverPhone: { type: String, default: "" },
+  courierName: { type: String, default: "" },
+  trackingNo: { type: String, default: "" },
+  isCOD: { type: Boolean, default: false },
+  collectAmount: { type: Number, default: 0 },
+  customized: { type: Boolean, default: false },
+  printedAt: { type: Date },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+}, { timestamps: true });
+shippingLabelSchema.index({ sourceType: 1, sourceId: 1 });
+shippingLabelSchema.index({ updatedAt: -1, createdAt: -1 });
+const ShippingLabel = mongoose.model("ShippingLabel", shippingLabelSchema, "shippinglabels");
+
+function splitShippingAddress(addr) {
+  if (!addr) return { line1: "", line2: "" };
+  const cleaned = String(addr).trim();
+  if (cleaned.length <= 65) return { line1: cleaned, line2: "" };
+  const mid = Math.floor(cleaned.length / 2);
+  const commaIdx = cleaned.lastIndexOf(",", mid + 15);
+  if (commaIdx > 20) {
+    return { line1: cleaned.slice(0, commaIdx + 1).trim(), line2: cleaned.slice(commaIdx + 1).trim() };
+  }
+  const spaceIdx = cleaned.lastIndexOf(" ", mid + 15);
+  if (spaceIdx > 20) {
+    return { line1: cleaned.slice(0, spaceIdx).trim(), line2: cleaned.slice(spaceIdx + 1).trim() };
+  }
+  return { line1: cleaned.slice(0, 65).trim(), line2: cleaned.slice(65).trim() };
+}
+
+function buildOrderShippingSource(o) {
+  const shipTo = {
+    name: o.userName || "Customer",
+    phone: o.phone || "",
+    email: o.userEmail || "",
+    address: "",
+    city: "",
+    state: "Tamil Nadu",
+    pincode: ""
+  };
+  if (o.shippingAddress) {
+    if (typeof o.shippingAddress === "object") {
+      shipTo.name = `${o.shippingAddress.firstName || ""} ${o.shippingAddress.lastName || ""}`.trim() || shipTo.name;
+      shipTo.phone = o.shippingAddress.phone || shipTo.phone;
+      shipTo.email = o.shippingAddress.email || shipTo.email;
+      shipTo.address = `${o.shippingAddress.address || ""} ${o.shippingAddress.apartment || ""} ${o.shippingAddress.locality || ""}`.trim();
+      shipTo.city = o.shippingAddress.city || "";
+      shipTo.state = o.shippingAddress.state || "Tamil Nadu";
+      shipTo.pincode = o.shippingAddress.zipCode || o.shippingAddress.postalCode || "";
+    } else {
+      shipTo.address = String(o.shippingAddress);
+    }
+  }
+  const isCOD = o.paymentMethod === "cod" || (o.paymentMethod || "").toLowerCase().includes("cod");
+  const totalAmt = Number(o.totalAmount || o.price || 0);
+  return {
+    id: o._id,
+    sourceType: "order",
+    documentNumber: o.invoiceNumber || `ORD-${String(o._id).slice(-6).toUpperCase()}`,
+    orderDate: o.createdAt,
+    shipTo,
+    isCOD,
+    collectAmount: isCOD ? totalAmt : 0,
+    carrier: o.shippingMethod || "Standard Courier",
+    itemsSummary: [{ name: o.productName || "Electronics Component", sku: o.sku || "", quantity: o.quantity || 1 }]
+  };
+}
+
+function buildInvoiceShippingSource(inv) {
+  const isUnpaid = inv.paymentStatus === "Pending" || inv.paymentStatus === "Partially Paid";
+  const balance = Number(inv.balanceAmount) || 0;
+  return {
+    id: inv._id,
+    sourceType: "invoice",
+    documentNumber: inv.invoiceNumber,
+    orderDate: inv.invoiceDate || inv.createdAt,
+    shipTo: {
+      name: inv.shippingName || inv.customerName || "Customer",
+      company: inv.shippingCompany || inv.customerCompany || "",
+      phone: inv.shippingPhone || inv.customerPhone || "",
+      email: inv.customerEmail || "",
+      address: inv.shippingAddress || inv.customerAddress || "",
+      city: "",
+      state: "Tamil Nadu",
+      pincode: ""
+    },
+    isCOD: isUnpaid && balance > 0,
+    collectAmount: isUnpaid ? balance : 0,
+    carrier: "Standard Logistics",
+    itemsSummary: (inv.items || []).map((i) => ({ name: i.name, sku: i.sku || "", quantity: i.quantity || 1 }))
+  };
+}
+
+function buildShippingLabelDefaultsFromSource(src) {
+  const ship = src.shipTo || {};
+  let addr1 = ship.address || "";
+  let addr2 = [ship.city, ship.state, ship.pincode].filter(Boolean).join(", ");
+  if (!addr2 && addr1) {
+    const sp = splitShippingAddress(addr1);
+    addr1 = sp.line1;
+    addr2 = sp.line2;
+  }
+  const docNo = src.documentNumber || "ORD-1001";
+  const phoneDigits = ship.phone ? String(ship.phone).replace(/\D/g, "") : "";
+  const custId = phoneDigits || String(docNo).replace(/\D/g, "") || "1420189578";
+  return {
+    sourceType: src.sourceType,
+    sourceId: String(src.id),
+    documentNumber: docNo,
+    senderName: "EToSM Technology",
+    senderAddr1: "2/167, Ramapuram, Tiruchengodu, Namakkal, Tamil Nadu,",
+    senderPincode: "637202",
+    customerId: custId,
+    senderPhone: "8807080216",
+    receiverName: ship.name || "Customer",
+    receiverAddr1: addr1,
+    receiverAddr2: addr2,
+    receiverPhone: ship.phone || "",
+    courierName: src.carrier || "",
+    trackingNo: "",
+    isCOD: Boolean(src.isCOD),
+    collectAmount: Number(src.collectAmount) || 0
+  };
+}
+
+async function syncShippingLabelForSource(sourceType, rawDoc) {
+  if (!rawDoc || !rawDoc._id) return;
+  const src = sourceType === "order"
+    ? buildOrderShippingSource(rawDoc)
+    : buildInvoiceShippingSource(rawDoc);
+  const defaults = buildShippingLabelDefaultsFromSource(src);
+  const sourceId = String(rawDoc._id);
+  const existing = await ShippingLabel.findOne({ sourceType, sourceId });
+
+  if (existing && existing.customized) {
+    await ShippingLabel.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          documentNumber: defaults.documentNumber,
+          isCOD: defaults.isCOD,
+          collectAmount: defaults.collectAmount,
+          updatedAt: new Date()
+        }
+      }
+    );
+    return;
+  }
+
+  const nextPayload = {
+    ...defaults,
+    courierName: (existing && existing.courierName) || defaults.courierName,
+    trackingNo: (existing && existing.trackingNo) || "",
+    customized: Boolean(existing?.customized),
+    createdAt: existing?.createdAt || rawDoc.createdAt || new Date(),
+    updatedAt: new Date()
+  };
+
+  if (existing) {
+    await ShippingLabel.updateOne({ _id: existing._id }, { $set: nextPayload });
+  } else {
+    await ShippingLabel.create(nextPayload);
+  }
+}
+
+async function reconcileShippingLabelsCollection() {
+  try {
+    const [orders, invoices] = await Promise.all([
+      Order.find().sort({ createdAt: -1 }).lean(),
+      Invoice.find().sort({ createdAt: -1 }).lean()
+    ]);
+
+    const orderIds = new Set(orders.map((o) => String(o._id)));
+    const invoiceIds = new Set(invoices.map((i) => String(i._id)));
+
+    const uncustomized = await ShippingLabel.find({ customized: false }).select("_id sourceType sourceId").lean();
+    const staleIds = uncustomized
+      .filter((l) =>
+        (l.sourceType === "order" && !orderIds.has(l.sourceId)) ||
+        (l.sourceType === "invoice" && !invoiceIds.has(l.sourceId))
+      )
+      .map((l) => l._id);
+    if (staleIds.length > 0) {
+      await ShippingLabel.deleteMany({ _id: { $in: staleIds } });
+    }
+
+    for (const o of orders) {
+      await syncShippingLabelForSource("order", o);
+    }
+    for (const inv of invoices) {
+      await syncShippingLabelForSource("invoice", inv);
+    }
+  } catch (err) {
+    console.warn("reconcileShippingLabelsCollection note:", err.message);
+  }
+}
 
 // CREDIT NOTE SCHEMA (Admin Module 8: Credit Notes)
 const creditNoteSchema = new mongoose.Schema({
@@ -1153,7 +1694,7 @@ const creditNoteSchema = new mongoose.Schema({
   ],
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
-});
+}, { timestamps: true });
 creditNoteSchema.index({ createdAt: -1 });
 const CreditNote = mongoose.model("CreditNote", creditNoteSchema);
 
@@ -1317,20 +1858,132 @@ function findUserByEmail(email) {
   });
 }
 
-// SIGNUP
-app.post("/signup", async (req, res) => {
+// SIGNUP STEP 1: SEND EMAIL VERIFICATION OTP
+app.post("/signup/send-otp", async (req, res) => {
   try {
     const { name, email, password } = req.body;
+    const cleanName = String(name || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
+
+    if (!cleanName) {
+      return res.status(400).json({ message: "Name is required" });
     }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ message: "Please enter a valid email address" });
+    }
+    if (!password || String(password).length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    }
+
     const existingUser = await findUserByEmail(cleanEmail);
     if (existingUser) {
       return res.status(400).json({ message: "Email already exists" });
     }
+
+    if (!transporter) {
+      return res.status(503).json({ message: "Email service is not ready. Please try again shortly." });
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
     const hashed = await bcrypt.hash(password, 10);
-    await User.create({ name: String(name || "").trim(), email: cleanEmail, password: hashed });
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await SignupOtp.findOneAndUpdate(
+      { email: cleanEmail },
+      { $set: { email: cleanEmail, name: cleanName, password: hashed, otp, expiresAt } },
+      { upsert: true, new: true }
+    );
+
+    const fromEmail = process.env.EMAIL_FROM || process.env.EMAIL_USER || "support@etosmtechnology.in";
+    const replyToEmail = process.env.SUPPORT_EMAIL || "support@etosmtechnology.in";
+    await transporter.sendMail({
+      from: `"ETOSM Technology" <${fromEmail}>`,
+      replyTo: replyToEmail,
+      to: cleanEmail,
+      subject: "Verify your ETOSM Technology account (OTP)",
+      text: `Hello ${cleanName},\n\nYour email verification OTP for ETOSM Technology is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this, please ignore this email.`,
+      html: `<p>Hello <strong>${cleanName}</strong>,</p><p>Your email verification OTP for ETOSM Technology is:</p><h2 style="letter-spacing:4px;">${otp}</h2><p>This code is valid for 10 minutes.</p>`,
+    });
+
+    res.json({ message: `Verification OTP sent to ${cleanEmail}` });
+  } catch (err) {
+    console.error("Send signup OTP error:", err);
+    res.status(500).json({ message: "Failed to send verification email. Please check the email address." });
+  }
+});
+
+// SIGNUP STEP 2: VERIFY OTP & CREATE ACCOUNT
+app.post("/signup/verify-otp", async (req, res) => {
+  try {
+    const cleanEmail = String(req.body.email || "").trim().toLowerCase();
+    const cleanOtp = String(req.body.otp || "").trim();
+
+    if (!cleanEmail || !cleanOtp) {
+      return res.status(400).json({ message: "Email and OTP are required" });
+    }
+
+    const pending = await SignupOtp.findOne({ email: cleanEmail });
+    if (!pending) {
+      return res.status(400).json({ message: "No verification request found. Please request a new OTP." });
+    }
+    if (pending.expiresAt < new Date()) {
+      await SignupOtp.deleteOne({ _id: pending._id });
+      return res.status(400).json({ message: "OTP has expired. Please request a new OTP." });
+    }
+    if (pending.otp !== cleanOtp) {
+      return res.status(400).json({ message: "Invalid OTP. Please check your email and try again." });
+    }
+
+    const existingUser = await findUserByEmail(cleanEmail);
+    if (existingUser) {
+      await SignupOtp.deleteOne({ _id: pending._id });
+      return res.status(400).json({ message: "Email already exists" });
+    }
+
+    await User.create({
+      name: pending.name,
+      email: cleanEmail,
+      password: pending.password,
+      emailVerified: true,
+    });
+    await SignupOtp.deleteOne({ _id: pending._id });
+
+    res.json({ message: "Email verified! Signup successful" });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(400).json({ message: "Email already exists" });
+    }
+    res.status(500).json({ message: "Failed to verify OTP" });
+  }
+});
+
+// SIGNUP (Requires verified OTP so unverified/fake emails cannot bypass verification)
+app.post("/signup", async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanOtp = String(otp || "").trim();
+    if (!cleanEmail || !cleanOtp) {
+      return res.status(400).json({
+        message: "Email verification OTP is required. Please verify your email first.",
+      });
+    }
+    const pending = await SignupOtp.findOne({ email: cleanEmail });
+    if (!pending || pending.expiresAt < new Date() || pending.otp !== cleanOtp) {
+      return res.status(400).json({ message: "Invalid or expired email verification OTP." });
+    }
+    const existingUser = await findUserByEmail(cleanEmail);
+    if (existingUser) {
+      await SignupOtp.deleteOne({ _id: pending._id });
+      return res.status(400).json({ message: "Email already exists" });
+    }
+    await User.create({
+      name: pending.name,
+      email: cleanEmail,
+      password: pending.password,
+      emailVerified: true,
+    });
+    await SignupOtp.deleteOne({ _id: pending._id });
     res.json({ message: "Signup successful" });
   } catch (err) {
     if (err.code === 11000) {
@@ -1351,6 +2004,9 @@ app.post("/login", async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(401).json({ message: "Wrong password" });
 
+    user.lastLoginAt = new Date();
+    await user.save();
+
     const token = jwt.sign(
       { id: user._id, isAdmin: user.isAdmin },
       process.env.JWT_SECRET || "SECRET_KEY",
@@ -1364,10 +2020,48 @@ app.post("/login", async (req, res) => {
         name: user.name,
         email: user.email,
         isAdmin: user.isAdmin,
+        lastLoginAt: user.lastLoginAt,
       },
     });
   } catch (err) {
     res.status(500).json({ message: "Server error during login" });
+  }
+});
+
+// LOGOUT (Record logout timestamp in DB)
+app.post("/logout", async (req, res) => {
+  try {
+    let user = null;
+    const authHeader = req.headers.authorization || "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || "SECRET_KEY");
+        if (decoded?.id) {
+          user = await User.findById(decoded.id);
+        }
+      } catch {
+        // If token expired, fall back to userId/email below
+      }
+    }
+
+    if (!user && req.body?.userId && mongoose.Types.ObjectId.isValid(req.body.userId)) {
+      user = await User.findById(req.body.userId);
+    }
+    if (!user && req.body?.email) {
+      user = await findUserByEmail(req.body.email);
+    }
+
+    if (user) {
+      user.lastLogoutAt = new Date();
+      await user.save();
+    }
+
+    res.json({ ok: true, lastLogoutAt: user?.lastLogoutAt || null });
+  } catch (err) {
+    console.error("Logout tracking error:", err);
+    res.status(500).json({ message: "Failed to record logout" });
   }
 });
 
@@ -1452,7 +2146,11 @@ app.post("/google-login-custom", async (req, res) => {
         name: String(name || "").trim(),
         email: String(email).trim().toLowerCase(),
         password: "",
+        lastLoginAt: new Date(),
       });
+    } else {
+      user.lastLoginAt = new Date();
+      await user.save();
     }
 
     const jwtToken = jwt.sign(
@@ -1468,6 +2166,7 @@ app.post("/google-login-custom", async (req, res) => {
         name: user.name,
         email: user.email,
         isAdmin: user.isAdmin,
+        lastLoginAt: user.lastLoginAt,
       },
     });
   } catch (error) {
@@ -1531,7 +2230,6 @@ async function generateNextDocumentNumber({
   numberField,
   prefixKey,
   sequenceKey,
-  paddingKey,
   defaultPrefix,
   increment = false,
   syncToMax = false
@@ -1543,8 +2241,7 @@ async function generateNextDocumentNumber({
 
   const rawPrefix = settings[prefixKey] || defaultPrefix;
   const prefix = resolveDocumentPrefix(rawPrefix, defaultPrefix);
-  const padding = Math.max(1, Math.min(10, Number(settings[paddingKey]) || 4));
-  const configuredSeq = Math.max(1, Number(settings[sequenceKey]) || 1);
+  const configuredSeq = Math.max(1, parseInt(settings[sequenceKey], 10) || 1);
 
   let effectiveSeq = configuredSeq;
   if (syncToMax) {
@@ -1568,11 +2265,11 @@ async function generateNextDocumentNumber({
     effectiveSeq = Math.max(configuredSeq, maxFoundSeq + 1);
   }
 
-  let candidateNumber = `${prefix}-${String(effectiveSeq).padStart(padding, "0")}`;
+  let candidateNumber = `${prefix}-${String(effectiveSeq).padStart(4, "0")}`;
 
   while (await model.exists({ [numberField]: candidateNumber })) {
     effectiveSeq++;
-    candidateNumber = `${prefix}-${String(effectiveSeq).padStart(padding, "0")}`;
+    candidateNumber = `${prefix}-${String(effectiveSeq).padStart(4, "0")}`;
   }
 
   if (increment) {
@@ -1588,7 +2285,6 @@ async function generateNextDocumentNumber({
     sequence: effectiveSeq,
     prefix,
     rawPrefix,
-    padding,
     year: new Date().getFullYear()
   };
 }
@@ -1599,7 +2295,6 @@ function getNextInvoiceNumber(increment = false, syncToMax = false) {
     numberField: "invoiceNumber",
     prefixKey: "invoicePrefix",
     sequenceKey: "invoiceSequence",
-    paddingKey: "invoicePadding",
     defaultPrefix: "INV",
     increment,
     syncToMax
@@ -1612,7 +2307,6 @@ function getNextCreditNoteNumber(increment = false, syncToMax = false) {
     numberField: "creditNoteNumber",
     prefixKey: "creditNotePrefix",
     sequenceKey: "creditNoteSequence",
-    paddingKey: "creditNotePadding",
     defaultPrefix: "CN",
     increment,
     syncToMax
@@ -1627,10 +2321,9 @@ function parseQuotationNumberPattern(rawValue) {
     const sep = match[2] || (rawPrefix ? "-" : "");
     const digits = match[3];
     const seq = Math.max(1, parseInt(digits, 10) || 1);
-    const padding = Math.max(1, Math.min(10, digits.length));
-    return { prefix: rawPrefix, sep, sequence: seq, padding };
+    return { prefix: rawPrefix, sep, sequence: seq };
   }
-  return { prefix: cleaned || "QT", sep: "-", sequence: 1, padding: 4 };
+  return { prefix: cleaned || "QT", sep: "-", sequence: 1 };
 }
 
 async function getNextQuotationNumber(increment = false) {
@@ -1641,12 +2334,12 @@ async function getNextQuotationNumber(increment = false) {
 
   const configuredNumber =
     (settings.quotationNumber && String(settings.quotationNumber).trim()) ||
-    `${resolveDocumentPrefix(settings.quotationPrefix, "QT")}-${String(Math.max(1, Number(settings.quotationSequence) || 1)).padStart(Math.max(1, Math.min(10, Number(settings.quotationPadding) || 4)), "0")}`;
+    `${resolveDocumentPrefix(settings.quotationPrefix, "QT")}-${String(Math.max(1, parseInt(settings.quotationSequence, 10) || 1)).padStart(4, "0")}`;
 
   const parsed = parseQuotationNumberPattern(configuredNumber);
   let effectiveSeq = parsed.sequence;
   const formatCandidate = (seqNum) =>
-    `${parsed.prefix}${parsed.sep}${String(seqNum).padStart(parsed.padding, "0")}`;
+    `${parsed.prefix}${parsed.sep}${String(seqNum).padStart(4, "0")}`;
 
   let candidateNumber = formatCandidate(effectiveSeq);
   while (await Quotation.exists({ quotationNumber: candidateNumber })) {
@@ -1663,7 +2356,6 @@ async function getNextQuotationNumber(increment = false) {
         $set: {
           quotationPrefix: parsed.prefix || "QT",
           quotationSequence: nextSeq,
-          quotationPadding: parsed.padding,
           quotationNumber: nextStoredNumber
         }
       },
@@ -1697,23 +2389,17 @@ app.get("/settings", async (req, res) => {
 app.put("/admin/settings", verifyAdmin, async (req, res) => {
   try {
     const updateData = { ...req.body };
+    delete updateData.invoicePadding;
+    delete updateData.creditNotePadding;
+    delete updateData.quotationPadding;
     if (updateData.invoiceSequence !== undefined) {
-      updateData.invoiceSequence = Math.max(1, Number(updateData.invoiceSequence) || 1);
+      updateData.invoiceSequence = Math.max(1, parseInt(updateData.invoiceSequence, 10) || 1);
     }
     if (updateData.creditNoteSequence !== undefined) {
-      updateData.creditNoteSequence = Math.max(1, Number(updateData.creditNoteSequence) || 1);
+      updateData.creditNoteSequence = Math.max(1, parseInt(updateData.creditNoteSequence, 10) || 1);
     }
     if (updateData.quotationSequence !== undefined) {
-      updateData.quotationSequence = Math.max(1, Number(updateData.quotationSequence) || 1);
-    }
-    if (updateData.invoicePadding !== undefined) {
-      updateData.invoicePadding = Math.max(1, Math.min(10, Number(updateData.invoicePadding) || 4));
-    }
-    if (updateData.creditNotePadding !== undefined) {
-      updateData.creditNotePadding = Math.max(1, Math.min(10, Number(updateData.creditNotePadding) || 4));
-    }
-    if (updateData.quotationPadding !== undefined) {
-      updateData.quotationPadding = Math.max(1, Math.min(10, Number(updateData.quotationPadding) || 4));
+      updateData.quotationSequence = Math.max(1, parseInt(updateData.quotationSequence, 10) || 1);
     }
     if (updateData.quotationNumber !== undefined) {
       const cleanedQt = String(updateData.quotationNumber || "QT-0001").trim() || "QT-0001";
@@ -1721,7 +2407,6 @@ app.put("/admin/settings", verifyAdmin, async (req, res) => {
       updateData.quotationNumber = cleanedQt;
       updateData.quotationPrefix = parsedQt.prefix || "QT";
       updateData.quotationSequence = parsedQt.sequence;
-      updateData.quotationPadding = parsedQt.padding;
     }
 
     let settings = await Settings.findOneAndUpdate(
@@ -1739,6 +2424,8 @@ app.put("/admin/settings", verifyAdmin, async (req, res) => {
 app.post("/admin/settings/sync-sequences", verifyAdmin, async (req, res) => {
   try {
     await normalizeInvoiceNumbers();
+    await reconcilePaidInvoicesCollection();
+    await reconcileShippingLabelsCollection();
     const nextInv = await getNextInvoiceNumber(false, true);
     const nextCN = await getNextCreditNoteNumber(false, true);
     const nextQt = await generateNextDocumentNumber({
@@ -1746,7 +2433,6 @@ app.post("/admin/settings/sync-sequences", verifyAdmin, async (req, res) => {
       numberField: "quotationNumber",
       prefixKey: "quotationPrefix",
       sequenceKey: "quotationSequence",
-      paddingKey: "quotationPadding",
       defaultPrefix: "QT",
       increment: false,
       syncToMax: true
@@ -3096,169 +3782,15 @@ app.get("/admin/invoices", verifyAdmin, async (req, res) => {
 app.get("/admin/invoices/paid", verifyAdmin, async (req, res) => {
   try {
     const { search, paymentMode, dateFilter, startDate, endDate, sort } = req.query;
-    const settingsBank = await getSettingsBankDetails();
 
-    // 1. Fetch from Invoice collection where paymentStatus is "Paid"
-    const invQuery = { paymentStatus: "Paid" };
-    const paidInvoices = await Invoice.find(invQuery).sort({ invoiceDate: -1, createdAt: -1 }).lean();
+    // Fetch all paid invoices (both manual/converted invoices and order-synced invoices) from paidinvoices collection
+    let allPaid = await PaidInvoice.find({
+      paymentStatus: "Paid",
+      documentStatus: { $ne: "Cancelled" },
+      status: { $ne: "Cancelled" }
+    }).sort({ invoiceDate: -1, createdAt: -1 }).lean();
 
-    // 2. Fetch completed/paid orders from Order collection to provide a unified financial view
-    const ordersQuery = { status: { $nin: ["Cancelled", "Refunded"] } };
-    const paidOrders = await Order.find(ordersQuery).sort({ createdAt: -1 }).lean();
-
-    // Convert paid orders that don't collide with existing invoiceNumbers into standardized invoice format
-    const existingInvNumbers = new Set(paidInvoices.map(i => i.invoiceNumber));
-
-    const convertedOrders = paidOrders
-      .filter(o => {
-        const invNum = o.invoiceNumber || `INV-${o._id.toString().slice(-6).toUpperCase()}`;
-        return !existingInvNumbers.has(invNum);
-      })
-      .map(o => {
-        const invNum = o.invoiceNumber || `INV-${o._id.toString().slice(-6).toUpperCase()}`;
-        const unitPrice = Number(o.price) || 0;
-        const qty = Number(o.quantity) || 1;
-        const shippingRaw = Number(o.shippingCost ?? o.shippingCharges ?? 0) || 0;
-        const total = Number(o.totalAmount) || (unitPrice * qty + shippingRaw);
-        const productGross = Math.max(0, total - shippingRaw);
-        const derivedItemGstPct = (o.gstPercent !== undefined && o.gstPercent !== null)
-          ? Number(o.gstPercent)
-          : (Number(o.price) > 0 && Number(o.tax) > 0
-              ? Math.round((Number(o.tax) / Number(o.price)) * 100)
-              : 18);
-        const itemTax = (o.tax !== undefined && o.tax !== null)
-          ? Number(o.tax)
-          : Number(((productGross * derivedItemGstPct) / (100 + derivedItemGstPct)).toFixed(2));
-        const itemTaxable = Number((productGross - itemTax).toFixed(2));
-
-        const shippingGstPct = (o.shippingGstPercent !== undefined && o.shippingGstPercent !== null)
-          ? Number(o.shippingGstPercent)
-          : derivedItemGstPct;
-        const shippingTaxable = shippingRaw > 0
-          ? (shippingGstPct > 0 ? Number((shippingRaw / (1 + shippingGstPct / 100)).toFixed(2)) : shippingRaw)
-          : 0;
-        const shippingTax = Number((shippingRaw - shippingTaxable).toFixed(2));
-        const taxable = Number((itemTaxable + shippingTaxable).toFixed(2));
-        const tax = Number((itemTax + shippingTax).toFixed(2));
-
-        let custName = o.userName || "Customer";
-        let custPhone = o.phone || "";
-        let custEmail = o.userEmail || "";
-        let custAddr = "";
-        let shipName = custName;
-        let shipPhone = custPhone;
-        let shipAddr = "";
-
-        if (o.shippingAddress) {
-          if (typeof o.shippingAddress === "object") {
-            shipName = `${o.shippingAddress.firstName || ""} ${o.shippingAddress.lastName || ""}`.trim() || custName;
-            shipPhone = o.shippingAddress.phone || custPhone;
-            shipAddr = [o.shippingAddress.address, o.shippingAddress.apartment, o.shippingAddress.locality, o.shippingAddress.city, o.shippingAddress.state, o.shippingAddress.postalCode || o.shippingAddress.zipCode].filter(Boolean).join(", ");
-          } else {
-            shipAddr = String(o.shippingAddress);
-          }
-        }
-
-        if (o.billingAddress) {
-          if (typeof o.billingAddress === "object") {
-            custName = `${o.billingAddress.firstName || ""} ${o.billingAddress.lastName || ""}`.trim() || custName;
-            custPhone = o.billingAddress.phone || custPhone;
-            custEmail = o.billingAddress.email || custEmail;
-            custAddr = [o.billingAddress.address, o.billingAddress.apartment, o.billingAddress.locality, o.billingAddress.city, o.billingAddress.state, o.billingAddress.postalCode || o.billingAddress.zipCode].filter(Boolean).join(", ");
-          } else {
-            custAddr = String(o.billingAddress);
-          }
-        } else {
-          custName = shipName;
-          custPhone = shipPhone;
-          custAddr = shipAddr;
-        }
-
-        let payMode = "UPI / Online";
-        if (o.paymentMethod === "gpay") payMode = "UPI / GPay";
-        else if (o.paymentMethod === "razorpay") payMode = "Razorpay";
-        else if (o.paymentMethod === "cod") payMode = "Cash on Delivery";
-        else if (o.paymentMethod) payMode = o.paymentMethod.toUpperCase();
-
-        const detectedPos = detectPlaceOfSupply({
-          gstin: o.billingAddress?.gstin || o.customerGstin || "",
-          state: o.placeOfSupply && o.placeOfSupply !== "33 - Tamil Nadu" ? o.placeOfSupply : (o.billingAddress?.state || o.shippingAddress?.state || ""),
-          pincode: o.billingAddress?.postalCode || o.shippingAddress?.postalCode || o.shippingAddress?.zipCode || "",
-          address: `${custAddr} ${shipAddr}`
-        });
-
-        const isInterState = detectedPos.isInterState;
-        const pos = detectedPos.placeOfSupply;
-
-        return {
-          _id: o._id,
-          isFromOrder: true,
-          invoiceNumber: invNum,
-          sourceOrderNumber: o.razorpayOrderId || o.invoiceNumber || `ORD-${o._id.toString().slice(-6).toUpperCase()}`,
-          quotationReference: "",
-          orderId: String(o._id),
-          invoiceDate: o.createdAt || new Date(),
-          dueDate: o.createdAt || new Date(),
-          paymentTerms: "Due on Receipt",
-          customerName: custName,
-          customerEmail: custEmail,
-          customerPhone: custPhone,
-          customerCompany: "",
-          customerAddress: custAddr,
-          customerGstin: "",
-          placeOfSupply: pos,
-          shippingSameAsBilling: o.billingSameAsShipping !== false,
-          shippingName: shipName,
-          shippingPhone: shipPhone,
-          shippingAddress: shipAddr || custAddr,
-          paymentMode: payMode,
-          paymentStatus: "Paid",
-          items: [
-            {
-              productId: o.productId || "PRD-ONLINE",
-              name: o.productName || "Product Item",
-              description: o.variation ? `Variation: ${o.variation}` : "",
-              quantity: qty,
-              unitPrice: Number((itemTaxable / qty).toFixed(2)),
-              baseUnitPrice: Number((itemTaxable / qty).toFixed(2)),
-              discountPercent: 0,
-              discountAmount: 0,
-              taxableAmount: itemTaxable,
-              gstPercent: derivedItemGstPct,
-              cgstAmount: isInterState ? 0 : Number((itemTax / 2).toFixed(2)),
-              sgstAmount: isInterState ? 0 : Number((itemTax / 2).toFixed(2)),
-              igstAmount: isInterState ? itemTax : 0,
-              totalAmount: Number((itemTaxable + itemTax).toFixed(2))
-            }
-          ],
-          grossSubtotal: itemTaxable,
-          totalDiscount: 0,
-          taxableSubtotal: taxable,
-          totalTax: tax,
-          isInterState: isInterState,
-          cgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
-          sgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
-          igstTotal: isInterState ? tax : 0,
-          shippingCharges: shippingRaw,
-          shippingTaxInclusive: shippingRaw > 0,
-          shippingGstPercent: shippingRaw > 0 ? shippingGstPct : 0,
-          shippingTaxable: shippingTaxable,
-          shippingTax: shippingTax,
-          shippingCgst: isInterState ? 0 : Number((shippingTax / 2).toFixed(2)),
-          shippingSgst: isInterState ? 0 : Number((shippingTax / 2).toFixed(2)),
-          shippingIgst: isInterState ? shippingTax : 0,
-          shippingSacCode: "996812",
-          sourceOrderTotal: total,
-          roundOff: 0,
-          grandTotal: Math.round(total),
-          notes: "Auto-synced from verified customer order transaction.",
-          bankDetails: settingsBank,
-          createdAt: o.createdAt || new Date()
-        };
-      });
-
-    // Merge and compute unified list
-    let allPaid = [...paidInvoices, ...convertedOrders].map((inv) => ({
+    allPaid = allPaid.map((inv) => ({
       ...inv,
       documentStatus: inv.documentStatus || (inv.paymentStatus === "Paid" ? "Settled" : "Issued"),
       status: inv.status || inv.documentStatus || (inv.paymentStatus === "Paid" ? "Settled" : "Issued")
@@ -5416,6 +5948,9 @@ app.post("/admin/backup/restore/:filename", verifyAdmin, async (req, res) => {
       }
     }
 
+    await reconcilePaidInvoicesCollection();
+    await reconcileShippingLabelsCollection();
+
     res.json({
       message: `Database restored successfully from ${safeName}! Referential integrity verified.`,
       restoredCounts: {
@@ -5436,82 +5971,146 @@ app.post("/admin/backup/restore/:filename", verifyAdmin, async (req, res) => {
 // ============================================================================
 app.get("/admin/shipping-labels/sources", verifyAdmin, async (req, res) => {
   try {
-    const [orders, invoices] = await Promise.all([
+    const [orders, invoices, savedLabels] = await Promise.all([
       Order.find().sort({ createdAt: -1 }).limit(100).lean(),
-      Invoice.find().sort({ createdAt: -1 }).limit(100).lean()
+      Invoice.find().sort({ createdAt: -1 }).limit(100).lean(),
+      ShippingLabel.find().sort({ updatedAt: -1, createdAt: -1 }).lean()
     ]);
 
-    const orderSources = orders.map(o => {
-      let shipTo = {
-        name: o.userName || "Customer",
-        phone: o.phone || "",
-        email: o.userEmail || "",
-        address: "",
-        city: "",
-        state: "Tamil Nadu",
-        pincode: ""
-      };
+    const labelMap = new Map(
+      savedLabels.map((lbl) => [`${lbl.sourceType}:${lbl.sourceId}`, lbl])
+    );
 
-      if (o.shippingAddress) {
-        if (typeof o.shippingAddress === "object") {
-          shipTo.name = `${o.shippingAddress.firstName || ""} ${o.shippingAddress.lastName || ""}`.trim() || shipTo.name;
-          shipTo.phone = o.shippingAddress.phone || shipTo.phone;
-          shipTo.email = o.shippingAddress.email || shipTo.email;
-          shipTo.address = `${o.shippingAddress.address || ""} ${o.shippingAddress.apartment || ""} ${o.shippingAddress.locality || ""}`.trim();
-          shipTo.city = o.shippingAddress.city || "";
-          shipTo.state = o.shippingAddress.state || "Tamil Nadu";
-          shipTo.pincode = o.shippingAddress.zipCode || o.shippingAddress.postalCode || "";
-        } else {
-          shipTo.address = String(o.shippingAddress);
+    const attachSavedLabel = (src) => {
+      const saved = labelMap.get(`${src.sourceType}:${String(src.id)}`);
+      if (!saved) return src;
+      return {
+        ...src,
+        savedLabel: {
+          _id: String(saved._id),
+          documentNumber: saved.documentNumber,
+          senderName: saved.senderName,
+          senderAddr1: saved.senderAddr1,
+          senderPincode: saved.senderPincode,
+          customerId: saved.customerId,
+          senderPhone: saved.senderPhone,
+          receiverName: saved.receiverName,
+          receiverAddr1: saved.receiverAddr1,
+          receiverAddr2: saved.receiverAddr2,
+          receiverPhone: saved.receiverPhone,
+          courierName: saved.courierName || "",
+          trackingNo: saved.trackingNo || "",
+          customized: Boolean(saved.customized),
+          printedAt: saved.printedAt || null
         }
-      }
-
-      const isCOD = o.paymentMethod === "cod" || (o.paymentMethod || "").toLowerCase().includes("cod");
-      const totalAmt = Number(o.totalAmount || o.price || 0);
-
-      return {
-        id: o._id,
-        sourceType: "order",
-        documentNumber: o.invoiceNumber || `ORD-${String(o._id).slice(-6).toUpperCase()}`,
-        orderDate: o.createdAt,
-        shipTo,
-        isCOD,
-        collectAmount: isCOD ? totalAmt : 0,
-        carrier: o.shippingMethod || "Standard Courier",
-        itemsSummary: [{ name: o.productName || "Electronics Component", sku: o.sku || "", quantity: o.quantity || 1 }]
       };
-    });
+    };
 
-    const invoiceSources = invoices.map(inv => {
-      const isUnpaid = inv.paymentStatus === "Pending" || inv.paymentStatus === "Partially Paid";
-      const balance = Number(inv.balanceAmount) || 0;
+    const orderSources = orders.map((o) => attachSavedLabel(buildOrderShippingSource(o)));
+    const invoiceSources = invoices.map((inv) => attachSavedLabel(buildInvoiceShippingSource(inv)));
 
-      return {
-        id: inv._id,
-        sourceType: "invoice",
-        documentNumber: inv.invoiceNumber,
-        orderDate: inv.invoiceDate || inv.createdAt,
-        shipTo: {
-          name: inv.customerName,
-          company: inv.customerCompany || "",
-          phone: inv.customerPhone || "",
-          email: inv.customerEmail || "",
-          address: inv.customerAddress || "",
-          city: "",
-          state: "Tamil Nadu",
-          pincode: ""
-        },
-        isCOD: isUnpaid && balance > 0,
-        collectAmount: isUnpaid ? balance : 0,
-        carrier: "Standard Logistics",
-        itemsSummary: (inv.items || []).map(i => ({ name: i.name, sku: i.sku || "", quantity: i.quantity || 1 }))
-      };
-    });
-
-    res.json({ orders: orderSources, invoices: invoiceSources });
+    res.json({ orders: orderSources, invoices: invoiceSources, labels: savedLabels });
   } catch (err) {
     console.error("Failed to load shipping label sources:", err);
     res.status(500).json({ message: "Failed to load shipping label sources", error: err.message });
+  }
+});
+
+app.get("/admin/shipping-labels", verifyAdmin, async (req, res) => {
+  try {
+    const labels = await ShippingLabel.find().sort({ updatedAt: -1, createdAt: -1 }).lean();
+    res.json({ labels });
+  } catch (err) {
+    console.error("Failed to fetch shipping labels:", err);
+    res.status(500).json({ message: "Failed to fetch shipping labels", error: err.message });
+  }
+});
+
+app.post("/admin/shipping-labels", verifyAdmin, async (req, res) => {
+  try {
+    const {
+      labelId,
+      sourceType = "manual",
+      sourceId = "",
+      documentNumber = "",
+      senderName = "EToSM Technology",
+      senderAddr1 = "2/167, Ramapuram, Tiruchengodu, Namakkal, Tamil Nadu,",
+      senderPincode = "637202",
+      customerId = "",
+      senderPhone = "8807080216",
+      receiverName = "",
+      receiverAddr1 = "",
+      receiverAddr2 = "",
+      receiverPhone = "",
+      courierName = "",
+      trackingNo = "",
+      isCOD = false,
+      collectAmount = 0,
+      markPrinted = false
+    } = req.body || {};
+
+    const payload = {
+      sourceType: ["order", "invoice", "manual"].includes(sourceType) ? sourceType : "manual",
+      sourceId: String(sourceId || ""),
+      documentNumber: String(documentNumber || ""),
+      senderName: String(senderName || ""),
+      senderAddr1: String(senderAddr1 || ""),
+      senderPincode: String(senderPincode || ""),
+      customerId: String(customerId || ""),
+      senderPhone: String(senderPhone || ""),
+      receiverName: String(receiverName || ""),
+      receiverAddr1: String(receiverAddr1 || ""),
+      receiverAddr2: String(receiverAddr2 || ""),
+      receiverPhone: String(receiverPhone || ""),
+      courierName: String(courierName || ""),
+      trackingNo: String(trackingNo || ""),
+      isCOD: Boolean(isCOD),
+      collectAmount: Number(collectAmount) || 0,
+      customized: true,
+      updatedAt: new Date()
+    };
+    if (markPrinted) {
+      payload.printedAt = new Date();
+    }
+
+    let saved;
+    if (labelId && mongoose.Types.ObjectId.isValid(labelId)) {
+      saved = await ShippingLabel.findByIdAndUpdate(
+        labelId,
+        { $set: payload },
+        { new: true }
+      );
+    }
+    if (!saved && payload.sourceId && payload.sourceType !== "manual") {
+      saved = await ShippingLabel.findOneAndUpdate(
+        { sourceType: payload.sourceType, sourceId: payload.sourceId },
+        { $set: payload, $setOnInsert: { createdAt: new Date() } },
+        { upsert: true, new: true }
+      );
+    }
+    if (!saved) {
+      saved = await ShippingLabel.create({ ...payload, createdAt: new Date() });
+    }
+
+    res.json({
+      message: "Shipping label saved to MongoDB successfully",
+      label: saved
+    });
+  } catch (err) {
+    console.error("Failed to save shipping label:", err);
+    res.status(500).json({ message: "Failed to save shipping label", error: err.message });
+  }
+});
+
+app.delete("/admin/shipping-labels/:id", verifyAdmin, async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return res.status(400).json({ message: "Invalid shipping label ID" });
+  }
+  try {
+    await ShippingLabel.findByIdAndDelete(req.params.id);
+    res.json({ message: "Shipping label deleted" });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to delete shipping label" });
   }
 });
 
@@ -5768,6 +6367,28 @@ app.get("/products/:idOrSlug", async (req, res) => {
 });
 
 // ORDERS
+function resolveAuthoritativeProductUnitPrice(product, now = new Date()) {
+  return resolveEffectiveProductUnitPrice(product, now);
+}
+
+function verifyRazorpaySignature(orderId, paymentId, signature) {
+  if (!orderId || !paymentId || !signature) return false;
+  const secret = process.env.RAZORPAY_KEY_SECRET || "YOUR_RAZORPAY_KEY_SECRET";
+  const body = `${orderId}|${paymentId}`;
+  const expectedSignature = crypto
+    .createHmac("sha256", secret)
+    .update(body)
+    .digest("hex");
+  return expectedSignature === signature;
+}
+
+const paymentOrderSchema = new mongoose.Schema({
+  razorpayOrderId: { type: String, required: true, unique: true },
+  amountPaise: { type: Number, required: true },
+  used: { type: Boolean, default: false },
+}, { timestamps: true });
+const PaymentOrder = mongoose.model("PaymentOrder", paymentOrderSchema, "paymentorders");
+
 app.post("/orders", async (req, res) => {
   try {
     const {
@@ -5779,53 +6400,159 @@ app.post("/orders", async (req, res) => {
       invoiceNumber: providedInvoice,
       razorpayPaymentId,
       razorpayOrderId,
+      razorpaySignature,
+      paymentMethod,
     } = req.body;
 
-    let productSku = req.body.sku !== undefined && req.body.sku !== "" ? Number(req.body.sku) : null;
+    const safeQty = parsePositiveIntQty(quantity);
+    if (!safeQty) {
+      return res.status(400).json({ message: "Quantity must be a positive integer." });
+    }
 
-    // Safely check product stock if valid productId
-    if (productId && mongoose.Types.ObjectId.isValid(productId)) {
-      const product = await Product.findById(productId);
-      if (product) {
-        if (product.stock < (quantity || 1)) {
-          return res.status(400).json({ message: `Insufficient stock. Only ${product.stock} items left.` });
-        }
-        await Product.findByIdAndUpdate(productId, {
-          $inc: { stock: -(quantity || 1) }
-        });
-        if (productSku === null && product.sku != null) {
-          productSku = product.sku;
+    if (req.body.shippingAddress && typeof req.body.shippingAddress === "object") {
+      const shippingCheck = validateAddressDetails(req.body.shippingAddress, "Shipping", { requireLocality: true });
+      if (!shippingCheck.valid) {
+        return res.status(400).json({ message: shippingCheck.message });
+      }
+      if (req.body.billingSameAsShipping === false && req.body.billingAddress && typeof req.body.billingAddress === "object") {
+        const billingCheck = validateAddressDetails(req.body.billingAddress, "Billing", { requireLocality: false });
+        if (!billingCheck.valid) {
+          return res.status(400).json({ message: billingCheck.message });
         }
       }
     }
 
-    // BUG-001: Generate uniform sequential Invoice Number instead of random 6-digit number
-    let invoiceNum = providedInvoice;
-    if (!invoiceNum || invoiceNum.startsWith("pay_") || /^INV-\d{5,8}$/.test(invoiceNum)) {
-      const nextInv = await getNextInvoiceNumber(true);
-      invoiceNum = nextInv.nextNumber;
+    const isRazorpayOrder = Boolean(paymentMethod === "razorpay" || razorpayPaymentId || razorpayOrderId);
+    if (isRazorpayOrder) {
+      if (!verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
+        return res.status(400).json({ message: "Payment signature verification failed." });
+      }
+      const existingOrder = await Order.exists({ razorpayOrderId });
+      const paymentRecord = await PaymentOrder.findOne({ razorpayOrderId }).lean();
+      if (existingOrder || paymentRecord?.used) {
+        return res.status(400).json({ message: "This Razorpay order has already been used for another order." });
+      }
     }
 
-    const detectedPos = detectPlaceOfSupply({
-      gstin: req.body.billingAddress?.gstin || req.body.gstin || "",
-      state: req.body.billingAddress?.state || req.body.shippingAddress?.state || req.body.state || "",
-      pincode: req.body.billingAddress?.postalCode || req.body.shippingAddress?.postalCode || req.body.postalCode || "",
-      address: `${req.body.billingAddress?.address || ""} ${req.body.shippingAddress?.address || ""}`
-    });
+    let productSku = req.body.sku !== undefined && req.body.sku !== "" ? Number(req.body.sku) : null;
+    let dbProduct = null;
 
-    const orderData = {
-      ...req.body,
-      productName: productName || "Product Item",
-      productId: productId || "N/A",
-      sku: productSku,
-      invoiceNumber: invoiceNum,
-      placeOfSupply: req.body.placeOfSupply && req.body.placeOfSupply !== "33 - Tamil Nadu" ? req.body.placeOfSupply : detectedPos.placeOfSupply,
-      isInterState: req.body.isInterState !== undefined ? req.body.isInterState : detectedPos.isInterState,
-      razorpayPaymentId: razorpayPaymentId || (providedInvoice?.startsWith("pay_") ? providedInvoice : undefined),
-      razorpayOrderId: razorpayOrderId || undefined,
-    };
+    // Safely check product stock and load authoritative product pricing from DB
+    if (productId && mongoose.Types.ObjectId.isValid(productId)) {
+      dbProduct = await Product.findById(productId);
+      if (dbProduct) {
+        if (dbProduct.stock < safeQty) {
+          return res.status(400).json({ message: `Insufficient stock. Only ${dbProduct.stock} items left.` });
+        }
+        if (productSku === null && dbProduct.sku != null) {
+          productSku = dbProduct.sku;
+        }
+      }
+    }
 
-    const order = await Order.create(orderData);
+    const settings = await Settings.findOne().lean();
+    const standardShipping = Number(settings?.standardShippingPrice ?? 0);
+    const itemCount = Math.max(1, Number(req.body.cartItemCount) || 1);
+    const authoritativeShipping = roundCurrency(standardShipping / itemCount);
+
+    const authoritativeUnitPrice = dbProduct
+      ? resolveAuthoritativeProductUnitPrice(dbProduct)
+      : resolveItemUnitPrice({ unitPrice: req.body.unitPrice, price: req.body.price });
+    const authoritativeGstPercent = dbProduct
+      ? (dbProduct.gstPercent !== undefined && dbProduct.gstPercent !== null ? Number(dbProduct.gstPercent) : 18)
+      : (req.body.gstPercent !== undefined && req.body.gstPercent !== null ? Number(req.body.gstPercent) : 18);
+
+    const authoritativeTotals = calculateOrderTotals(
+      [{ unitPrice: authoritativeUnitPrice, qty: safeQty, gstPercent: authoritativeGstPercent }],
+      authoritativeShipping
+    );
+
+    let claimedPaymentOrder = false;
+    let decrementedProduct = false;
+
+    if (isRazorpayOrder) {
+      const paymentRecord = await PaymentOrder.findOne({ razorpayOrderId }).lean();
+      let rzpAmountPaise = paymentRecord ? Number(paymentRecord.amountPaise) : null;
+      if (rzpAmountPaise === null) {
+        const fetchedRzpOrder = await razorpay.orders.fetch(razorpayOrderId);
+        rzpAmountPaise = Number(fetchedRzpOrder?.amount);
+      }
+      const expectedPaise = Math.round(authoritativeTotals.total * 100);
+      if (rzpAmountPaise !== expectedPaise) {
+        return res.status(400).json({
+          message: "Payment amount mismatch: Razorpay order amount does not match server order total."
+        });
+      }
+
+      const claimed = await PaymentOrder.findOneAndUpdate(
+        { razorpayOrderId, used: false },
+        { $set: { used: true } },
+        { new: true }
+      );
+      if (!claimed) {
+        return res.status(400).json({ message: "This Razorpay order has already been used for another order." });
+      }
+      claimedPaymentOrder = true;
+    }
+
+    if (dbProduct) {
+      const updatedProduct = await Product.findOneAndUpdate(
+        { _id: productId, stock: { $gte: safeQty } },
+        { $inc: { stock: -safeQty } },
+        { new: true }
+      );
+      if (!updatedProduct) {
+        if (claimedPaymentOrder && razorpayOrderId) {
+          await PaymentOrder.updateOne({ razorpayOrderId }, { $set: { used: false } });
+        }
+        return res.status(400).json({ message: "Insufficient stock. Only fewer items left." });
+      }
+      decrementedProduct = true;
+    }
+
+    let order;
+    try {
+      // BUG-001: Generate uniform sequential Invoice Number instead of random 6-digit number
+      let invoiceNum = providedInvoice;
+      if (!invoiceNum || invoiceNum.startsWith("pay_") || /^INV-\d{5,8}$/.test(invoiceNum)) {
+        const nextInv = await getNextInvoiceNumber(true);
+        invoiceNum = nextInv.nextNumber;
+      }
+
+      const detectedPos = detectPlaceOfSupply({
+        gstin: req.body.billingAddress?.gstin || req.body.gstin || "",
+        state: req.body.billingAddress?.state || req.body.shippingAddress?.state || req.body.state || "",
+        pincode: req.body.billingAddress?.postalCode || req.body.shippingAddress?.postalCode || req.body.postalCode || "",
+        address: `${req.body.billingAddress?.address || ""} ${req.body.shippingAddress?.address || ""}`
+      });
+
+      const orderData = {
+        ...req.body,
+        productName: dbProduct?.name || productName || "Product Item",
+        productId: productId || "N/A",
+        quantity: safeQty,
+        price: authoritativeTotals.subtotal,
+        tax: authoritativeTotals.tax,
+        shippingCost: authoritativeTotals.shippingCost,
+        totalAmount: authoritativeTotals.total,
+        sku: productSku,
+        invoiceNumber: invoiceNum,
+        placeOfSupply: req.body.placeOfSupply && req.body.placeOfSupply !== "33 - Tamil Nadu" ? req.body.placeOfSupply : detectedPos.placeOfSupply,
+        isInterState: req.body.isInterState !== undefined ? req.body.isInterState : detectedPos.isInterState,
+        razorpayPaymentId: razorpayPaymentId || (providedInvoice?.startsWith("pay_") ? providedInvoice : undefined),
+        razorpayOrderId: razorpayOrderId || undefined,
+      };
+
+      order = await Order.create(orderData);
+    } catch (createErr) {
+      if (claimedPaymentOrder && razorpayOrderId) {
+        await PaymentOrder.updateOne({ razorpayOrderId }, { $set: { used: false } });
+      }
+      if (decrementedProduct && dbProduct) {
+        await Product.findByIdAndUpdate(productId, { $inc: { stock: safeQty } });
+      }
+      throw createErr;
+    }
     res.json(order);
   } catch (err) {
     console.error("Order creation failed:", err);
@@ -5984,11 +6711,36 @@ app.delete("/admin/google-reviews/:id", verifyAdmin, async (req, res) => {
 
 /* ================= CART ================= */
 
-// GET CART ITEMS
+// GET CART ITEMS (sync latest gstPercent from Product collection & normalize price as unitPrice)
 app.get("/cart/:email", async (req, res) => {
   try {
-    const cartItems = await Cart.find({ userEmail: req.params.email });
-    res.json(cartItems);
+    const cartItems = await Cart.find({ userEmail: req.params.email }).lean();
+    const validProductIds = cartItems
+      .map((item) => item.productId)
+      .filter((id) => id && mongoose.Types.ObjectId.isValid(id));
+
+    const productMap = new Map();
+    if (validProductIds.length > 0) {
+      const products = await Product.find({ _id: { $in: validProductIds } })
+        .select("price discountPercent discountStart discountEnd gstPercent")
+        .lean();
+      products.forEach((p) => productMap.set(String(p._id), p));
+    }
+
+    const normalized = cartItems.map((item) => {
+      const dbProd = productMap.get(String(item.productId));
+      const unitPrice = dbProd
+        ? resolveEffectiveProductUnitPrice(dbProd)
+        : resolveItemUnitPrice(item);
+      const gstPercent =
+        dbProd && dbProd.gstPercent !== undefined && dbProd.gstPercent !== null
+          ? Number(dbProd.gstPercent)
+          : item.gstPercent !== undefined && item.gstPercent !== null
+          ? Number(item.gstPercent)
+          : 18;
+      return { ...item, unitPrice, price: unitPrice, gstPercent };
+    });
+    res.json(normalized);
   } catch (err) {
     res.status(500).json({ message: "Failed to fetch cart items" });
   }
@@ -5998,12 +6750,30 @@ app.get("/cart/:email", async (req, res) => {
 app.post("/cart", async (req, res) => {
   try {
     const { userEmail, productId, name, price, img, qty, gstPercent, stock, sku } = req.body;
+    const safeQty = parsePositiveIntQty(qty);
+    if (!safeQty) {
+      return res.status(400).json({ message: "Quantity must be a positive integer." });
+    }
+    let unitPrice = resolveItemUnitPrice({ unitPrice: req.body.unitPrice, price });
+    let dbProduct = null;
+
+    if (productId && mongoose.Types.ObjectId.isValid(productId)) {
+      dbProduct = await Product.findById(productId).lean();
+      if (dbProduct) {
+        unitPrice = resolveAuthoritativeProductUnitPrice(dbProduct);
+      }
+    }
 
     let cartItem = await Cart.findOne({ userEmail, productId });
+    const resultingQty = cartItem ? Number(cartItem.qty) + safeQty : safeQty;
+    if (dbProduct && resultingQty > Number(dbProduct.stock ?? 0)) {
+      return res.status(400).json({ message: `Insufficient stock. Only ${dbProduct.stock} items left.` });
+    }
 
     if (cartItem) {
-      cartItem.qty += qty;
-      cartItem.price = cartItem.qty * cartItem.unitPrice;
+      cartItem.qty = resultingQty;
+      cartItem.unitPrice = unitPrice;
+      cartItem.price = unitPrice;
       if (stock !== undefined) cartItem.stock = stock;
       if (sku !== undefined) cartItem.sku = sku !== "" ? Number(sku) : null;
       await cartItem.save();
@@ -6012,12 +6782,12 @@ app.post("/cart", async (req, res) => {
         userEmail,
         productId,
         name,
-        unitPrice: price,
-        price: price * qty,
+        unitPrice,
+        price: unitPrice,
         img,
-        qty,
-        gstPercent: gstPercent !== undefined ? Number(gstPercent) : 18,
-        stock,
+        qty: safeQty,
+        gstPercent: dbProduct && dbProduct.gstPercent !== undefined ? Number(dbProduct.gstPercent) : (gstPercent !== undefined ? Number(gstPercent) : 18),
+        stock: dbProduct ? dbProduct.stock : stock,
         sku: sku !== undefined && sku !== "" ? Number(sku) : null
       });
     }
@@ -6045,11 +6815,23 @@ app.delete("/cart/:email/:productId", async (req, res) => {
 app.post("/cart/update-qty", async (req, res) => {
   try {
     const { userEmail, productId, qty } = req.body;
+    const safeQty = parsePositiveIntQty(qty);
+    if (!safeQty) {
+      return res.status(400).json({ message: "Quantity must be a positive integer." });
+    }
     const cartItem = await Cart.findOne({ userEmail, productId });
 
     if (cartItem) {
-      cartItem.qty = qty;
-      cartItem.price = cartItem.qty * cartItem.unitPrice;
+      if (productId && mongoose.Types.ObjectId.isValid(productId)) {
+        const dbProduct = await Product.findById(productId).lean();
+        if (dbProduct && safeQty > Number(dbProduct.stock ?? 0)) {
+          return res.status(400).json({ message: `Insufficient stock. Only ${dbProduct.stock} items left.` });
+        }
+      }
+      const unitPrice = resolveItemUnitPrice(cartItem);
+      cartItem.qty = safeQty;
+      cartItem.unitPrice = unitPrice;
+      cartItem.price = unitPrice;
       await cartItem.save();
       res.json(cartItem);
     } else {
@@ -6070,19 +6852,65 @@ const razorpay = new Razorpay({
   key_secret: process.env.RAZORPAY_KEY_SECRET || 'YOUR_RAZORPAY_KEY_SECRET',
 });
 
-// CREATE ORDER
+// CREATE ORDER (recalculates total authoritatively on server; ignores client amount)
 app.post("/payment/razorpay/order", async (req, res) => {
   try {
-    const { amount, currency = "INR" } = req.body;
+    const { items = [], currency = "INR" } = req.body || {};
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "Order items are required to create payment order." });
+    }
+
+    const validIds = items
+      .map((i) => i.productId || i._id || i.id)
+      .filter((id) => id && mongoose.Types.ObjectId.isValid(id));
+    const dbProducts = validIds.length > 0
+      ? await Product.find({ _id: { $in: validIds } }).lean()
+      : [];
+    const productMap = new Map(dbProducts.map((p) => [String(p._id), p]));
+
+    const authoritativeItems = [];
+    for (const item of items) {
+      const pid = String(item.productId || item._id || item.id || "");
+      const dbProd = productMap.get(pid);
+      const qty = parsePositiveIntQty(item.qty !== undefined ? item.qty : item.quantity);
+      if (!qty) {
+        return res.status(400).json({ message: "Each item quantity must be a positive integer." });
+      }
+      if (dbProd && qty > Number(dbProd.stock ?? 0)) {
+        return res.status(400).json({ message: `Insufficient stock for ${dbProd.name || "product"}. Only ${dbProd.stock} items left.` });
+      }
+      const unitPrice = dbProd
+        ? resolveEffectiveProductUnitPrice(dbProd)
+        : resolveItemUnitPrice(item);
+      const gstPercent =
+        dbProd && dbProd.gstPercent !== undefined && dbProd.gstPercent !== null
+          ? Number(dbProd.gstPercent)
+          : item.gstPercent !== undefined && item.gstPercent !== null
+          ? Number(item.gstPercent)
+          : 18;
+      authoritativeItems.push({ unitPrice, qty, gstPercent });
+    }
+
+    const settings = await Settings.findOne().lean();
+    const standardShipping = Number(settings?.standardShippingPrice ?? 0);
+    const serverTotals = calculateOrderTotals(authoritativeItems, standardShipping);
+    const amountPaise = Math.round(serverTotals.total * 100);
 
     const options = {
-      amount: Math.round(amount * 100), // Amount in paise, forced to integer
+      amount: amountPaise, // Amount in paise from server-calculated total
       currency,
       receipt: `receipt_${Date.now()}`,
     };
 
     const order = await razorpay.orders.create(options);
-    res.json(order);
+    if (order?.id) {
+      await PaymentOrder.findOneAndUpdate(
+        { razorpayOrderId: order.id },
+        { $set: { razorpayOrderId: order.id, amountPaise, used: false } },
+        { upsert: true }
+      );
+    }
+    res.json({ ...order, serverTotals });
   } catch (err) {
     console.error("Razorpay Order Error:", err);
     res.status(500).json({ message: "Failed to create Razorpay order" });
@@ -6094,16 +6922,7 @@ app.post("/payment/razorpay/verify", async (req, res) => {
   try {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
-    const secret = process.env.RAZORPAY_KEY_SECRET || 'YOUR_RAZORPAY_KEY_SECRET';
-    const body = razorpay_order_id + "|" + razorpay_payment_id;
-
-    const expectedSignature = crypto
-      .createHmac("sha256", secret)
-      .update(body.toString())
-      .digest("hex");
-
-    if (expectedSignature === razorpay_signature) {
-      // Signature is valid
+    if (verifyRazorpaySignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
       res.json({ success: true, message: "Payment verified successfully" });
     } else {
       res.status(400).json({ success: false, message: "Invalid signature" });

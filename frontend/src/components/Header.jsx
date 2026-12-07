@@ -9,6 +9,7 @@ import { useCart } from "../context/CartContext";
 import { categoryToSlug } from "../utils/categorySlug";
 import { cacheGet, cacheSet } from "../utils/dataCache";
 import { getProductSlug } from "../utils/seoHead";
+import { recordUserLogout } from "../utils/authSession";
 
 const Header = ({ onSearch }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -129,9 +130,8 @@ const Header = ({ onSearch }) => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const handleLogout = async () => {
+    await recordUserLogout();
     localStorage.removeItem("cart");
     window.location.href = "/";
   };

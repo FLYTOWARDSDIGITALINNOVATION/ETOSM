@@ -9,6 +9,7 @@ export const RECHARGEABLE_3_7V_2600MAH_BATTERY_SEO = {
       "Looking for a 3.7V 2600mAh rechargeable battery? Find a suitable power solution for your electronic devices and applications with EToSM Technology.",
     canonicalUrl:
       "https://etosmtechnology.in/product/3.7v-2600mah-rechargeable-battery",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
     siteName: "ETOSM Technology",
     ogUpdatedTime: "2026-11-08T20:03:57+05:30",
     images: [

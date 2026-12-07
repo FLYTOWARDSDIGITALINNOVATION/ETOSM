@@ -15,7 +15,8 @@ import {
   Hash,
   Sparkles,
   Info,
-  Check
+  Check,
+  Save
 } from "lucide-react";
 import AdminLayout from "./AdminLayout";
 import { downloadShippingLabelPdf, splitAddress } from "../utils/shippingLabelPdfGenerator";
@@ -49,7 +50,15 @@ const ShippingLabelsPage = () => {
   const [loading, setLoading] = useState(true);
   const [selectedSourceType, setSelectedSourceType] = useState("order"); // "order" | "invoice"
   const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [selectedSourceMeta, setSelectedSourceMeta] = useState({
+    sourceType: "order",
+    sourceId: "",
+    labelId: "",
+    isCOD: false,
+    collectAmount: 0
+  });
   const [searchTerm, setSearchTerm] = useState("");
+  const [saving, setSaving] = useState(false);
 
   // Label Form Data (6" x 4" Official Thermal Format)
   const [labelData, setLabelData] = useState(DEFAULT_LABEL);
@@ -80,6 +89,7 @@ const ShippingLabelsPage = () => {
 
   const applyPrefill = (p) => {
     if (!p) return;
+    const saved = p.savedLabel;
     const ship = p.shipTo || {};
     let addr1 = ship.address || "";
     let addr2 = [ship.city, ship.state, ship.pincode].filter(Boolean).join(", ");
@@ -90,19 +100,33 @@ const ShippingLabelsPage = () => {
       addr2 = sp.line2;
     }
 
-    const docNo = p.documentNumber || "ORD-1001";
-    const trackNo = p.trackingNumber || "";
-    const courierVal = p.courierName || "";
-    const custId = ship.phone ? ship.phone.replace(/\D/g, "") : String(docNo).replace(/\D/g, "") || "1420189578";
+    const docNo = saved?.documentNumber || p.documentNumber || "ORD-1001";
+    const trackNo = saved?.trackingNo || p.trackingNumber || "";
+    const courierVal = saved?.courierName || p.courierName || p.carrier || "";
+    const custId =
+      saved?.customerId ||
+      (ship.phone ? ship.phone.replace(/\D/g, "") : String(docNo).replace(/\D/g, "") || "1420189578");
+
+    setSelectedSourceMeta({
+      sourceType: p.sourceType || selectedSourceType || "order",
+      sourceId: p.id ? String(p.id) : "",
+      labelId: saved?._id || "",
+      isCOD: Boolean(p.isCOD),
+      collectAmount: Number(p.collectAmount) || 0
+    });
 
     setLabelData((prev) => ({
       ...prev,
       documentNumber: docNo,
+      senderName: saved?.senderName || prev.senderName,
+      senderAddr1: saved?.senderAddr1 || prev.senderAddr1,
+      senderPincode: saved?.senderPincode || prev.senderPincode,
       customerId: custId,
-      receiverName: ship.name || prev.receiverName,
-      receiverAddr1: addr1 || prev.receiverAddr1,
-      receiverAddr2: addr2 || prev.receiverAddr2,
-      receiverPhone: ship.phone || prev.receiverPhone,
+      senderPhone: saved?.senderPhone || prev.senderPhone,
+      receiverName: saved?.receiverName || ship.name || prev.receiverName,
+      receiverAddr1: saved?.receiverAddr1 || addr1 || prev.receiverAddr1,
+      receiverAddr2: saved?.receiverAddr2 ?? (addr2 || prev.receiverAddr2),
+      receiverPhone: saved?.receiverPhone || ship.phone || prev.receiverPhone,
       courierName: courierVal,
       trackingNo: trackNo
     }));
@@ -147,15 +171,89 @@ const ShippingLabelsPage = () => {
     }
   };
 
+  // Save Shipping Label to MongoDB
+  const saveLabelToDb = async ({ markPrinted = false, silent = false } = {}) => {
+    try {
+      if (!silent) setSaving(true);
+      const res = await fetch(`${API_BASE_URL}/admin/shipping-labels`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          labelId: selectedSourceMeta.labelId || "",
+          sourceType: selectedSourceMeta.sourceId ? selectedSourceMeta.sourceType : "manual",
+          sourceId: selectedSourceMeta.sourceId || "",
+          documentNumber: labelData.documentNumber || "",
+          senderName: labelData.senderName || "",
+          senderAddr1: labelData.senderAddr1 || "",
+          senderPincode: labelData.senderPincode || "",
+          customerId: labelData.customerId || "",
+          senderPhone: labelData.senderPhone || "",
+          receiverName: labelData.receiverName || "",
+          receiverAddr1: labelData.receiverAddr1 || "",
+          receiverAddr2: labelData.receiverAddr2 || "",
+          receiverPhone: labelData.receiverPhone || "",
+          courierName: labelData.courierName || "",
+          trackingNo: labelData.trackingNo || "",
+          isCOD: Boolean(selectedSourceMeta.isCOD),
+          collectAmount: Number(selectedSourceMeta.collectAmount) || 0,
+          markPrinted
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        if (!silent) showToast(data.message || "Failed to save shipping label", "error");
+        return;
+      }
+
+      if (data?.label) {
+        const saved = data.label;
+        setSelectedSourceMeta((prev) => ({ ...prev, labelId: String(saved._id) }));
+        setSources((prev) => {
+          const updateList = (list = []) =>
+            list.map((item) =>
+              String(item.id) === String(saved.sourceId) && item.sourceType === saved.sourceType
+                ? { ...item, savedLabel: saved }
+                : item
+            );
+          return {
+            orders: updateList(prev.orders),
+            invoices: updateList(prev.invoices)
+          };
+        });
+      }
+
+      if (!silent) {
+        showToast("Shipping label saved to MongoDB");
+      }
+    } catch (err) {
+      console.error("Failed to save shipping label:", err);
+      if (!silent) showToast("Error saving shipping label", "error");
+    } finally {
+      if (!silent) setSaving(false);
+    }
+  };
+
   // Load Official Sample Data
   const handleLoadSample = () => {
     setLabelData(DEFAULT_LABEL);
     setSelectedSourceId("");
+    setSelectedSourceMeta({
+      sourceType: "manual",
+      sourceId: "",
+      labelId: "",
+      isCOD: false,
+      collectAmount: 0
+    });
     showToast("Loaded official 6x4 sample template (Stainless / Bituhar)");
   };
 
   // Direct 6x4 Browser Thermal Print - Single Page Guarantee
   const handlePrintThermal = () => {
+    saveLabelToDb({ markPrinted: true, silent: true });
     const oldFrame = document.getElementById("thermal-print-iframe");
     if (oldFrame) {
       oldFrame.remove();
@@ -389,9 +487,10 @@ const ShippingLabelsPage = () => {
 
   // Download Exact 6x4 Vector PDF (matching client specification)
   const handleDownloadThermalPDF = () => {
+    saveLabelToDb({ markPrinted: true, silent: true });
     const filename = `EToSM_ShippingLabel_6x4_${labelData.trackingNo || labelData.documentNumber || "label"}.pdf`;
     downloadShippingLabelPdf(labelData, filename);
-    showToast(`Downloaded official 6x4 thermal PDF (${labelData.trackingNo})`);
+    showToast(`Downloaded official 6x4 thermal PDF (${labelData.trackingNo || labelData.documentNumber || "label"})`);
   };
 
   // Filtered source list
@@ -431,6 +530,10 @@ const ShippingLabelsPage = () => {
           </div>
 
           <div className="header-actions-box">
+            <button className="sl-btn secondary" onClick={() => saveLabelToDb({ silent: false })} disabled={saving}>
+              <Save size={16} />
+              <span>{saving ? "Saving..." : "Save Label"}</span>
+            </button>
             <button className="sl-btn primary" onClick={handlePrintThermal}>
               <Printer size={16} />
               <span>Print Label</span>

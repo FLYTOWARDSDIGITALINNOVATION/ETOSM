@@ -784,7 +784,6 @@ const CreateInvoicePage = () => {
       setEditingOrderSourceId(inv.isFromOrder ? (inv.orderId || inv._id || "") : (inv.orderId || ""));
       setEditingDocumentStatus(inv.documentStatus || "");
       setEditingReturnPath(location.state.returnTo || "/admin/paid-invoices");
-      setEditRevisionReason("");
       setDeductStock(false);
 
       setInvoiceNumber(inv.invoiceNumber || "");

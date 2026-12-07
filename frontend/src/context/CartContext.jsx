@@ -1,12 +1,24 @@
 import API_BASE_URL from '../apiConfig';
 // src/context/CartContext.jsx
 import { createContext, useContext, useState, useEffect } from "react";
+import { resolveItemUnitPrice, resolveEffectiveProductUnitPrice } from "../utils/orderPricing";
 
 const CartContext = createContext();
 
+function normalizeCartItem(item) {
+  if (!item || typeof item !== "object") return item;
+  const unitPrice = resolveItemUnitPrice(item);
+  return {
+    ...item,
+    unitPrice,
+    price: unitPrice,
+  };
+}
+
 export const CartProvider = ({ children }) => {
   const [cart, setCart] = useState(() => {
-    return JSON.parse(localStorage.getItem("cart")) || [];
+    const stored = JSON.parse(localStorage.getItem("cart")) || [];
+    return Array.isArray(stored) ? stored.map(normalizeCartItem) : [];
   });
 
   const user = JSON.parse(localStorage.getItem("user"));
@@ -24,7 +36,7 @@ export const CartProvider = ({ children }) => {
         .then(res => res.json())
         .then(data => {
           if (Array.isArray(data)) {
-            setCart(data);
+            setCart(data.map(normalizeCartItem));
           }
         })
         .catch(err => console.error("Failed to fetch cart:", err));
@@ -64,14 +76,15 @@ export const CartProvider = ({ children }) => {
     
     const finalQty = Math.min(currentQty + addedQty, maxStock);
     const qtyToAdd = finalQty - currentQty;
+    const unitPrice = resolveEffectiveProductUnitPrice(product);
 
     setCart(prev => {
       const exists = prev.find(p => String(p.productId) === String(pid) || String(p._id || '') === String(pid));
       if (exists) {
         const safeFinalQty = Math.min(exists.qty + addedQty, maxStock);
-        return prev.map(p => (String(p.productId) === String(pid) || String(p._id || '') === String(pid)) ? { ...p, qty: safeFinalQty, stock: maxStock } : p);
+        return prev.map(p => (String(p.productId) === String(pid) || String(p._id || '') === String(pid)) ? { ...p, qty: safeFinalQty, stock: maxStock, unitPrice, price: unitPrice } : p);
       }
-      return [...prev, { ...product, productId: pid, qty: finalQty, stock: maxStock }];
+      return [...prev, { ...product, productId: pid, qty: finalQty, stock: maxStock, unitPrice, price: unitPrice }];
     });
 
     if (userEmail) {
@@ -83,7 +96,7 @@ export const CartProvider = ({ children }) => {
             userEmail,
             productId: pid,
             name: product.name,
-            price: product.price,
+            price: unitPrice,
             img: product.image || product.img,
             qty: qtyToAdd,
             variation: product.size,

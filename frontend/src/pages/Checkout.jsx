@@ -5,6 +5,8 @@ import { ChevronLeft, Lock, FileText, ShieldCheck, X } from 'lucide-react';
 import { useNavigate, useLocation } from "react-router-dom";
 import OrderReceipt from '../components/OrderReceipt';
 import { detectPlaceOfSupply } from "../utils/gstStates";
+import { calculateOrderTotals, calculateLineItemTotals, resolveItemUnitPrice, resolveItemQuantity } from "../utils/orderPricing";
+import { validateAddressDetails, verifyIndianPincodeOnline } from "../utils/addressValidation";
 import './Checkout.css';
 
 const loadRazorpay = () => {
@@ -78,6 +80,8 @@ const Checkout = () => {
   });
 
   const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
+  const [pinStatus, setPinStatus] = useState({ checking: false, valid: null, message: "" });
+  const [verifyingAddress, setVerifyingAddress] = useState(false);
   const [billingInfo, setBillingInfo] = useState({
     firstName: '',
     lastName: '',
@@ -120,35 +124,61 @@ const Checkout = () => {
     });
   };
 
-  // Calculations
-  const subtotal = checkoutItems.reduce((acc, item) => acc + item.price * item.qty, 0);
-  const shippingCost = Number(storeSettings.standardShippingPrice || 0);
-  const tax = checkoutItems.reduce(
-    (acc, item) => acc + (Number(item.price) * Number(item.qty) * (Number(item.gstPercent !== undefined ? item.gstPercent : 18) / 100)),
-    0
+  // Calculations (shared single source of truth)
+  const { subtotal, shippingCost, tax, total } = calculateOrderTotals(
+    checkoutItems,
+    storeSettings.standardShippingPrice
   );
-  const total = subtotal + tax + shippingCost;
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     if (!user) {
       setShowLoginModal(true);
       return;
     }
 
-    if (!shippingInfo.firstName || !shippingInfo.address || !shippingInfo.phone || !shippingInfo.city || !shippingInfo.state || !shippingInfo.postalCode || !shippingInfo.locality) {
-      alert("Please fill in all required shipping information including locality, city, state, and postal code.");
+    const shippingCheck = validateAddressDetails(shippingInfo, "Shipping", { requireLocality: true });
+    if (!shippingCheck.valid) {
+      alert(shippingCheck.message);
       return;
     }
 
     if (!billingSameAsShipping) {
-      if (!billingInfo.firstName || !billingInfo.address || !billingInfo.phone || !billingInfo.city || !billingInfo.state || !billingInfo.postalCode) {
-        alert("Please fill in all required billing address information.");
+      const billingCheck = validateAddressDetails(billingInfo, "Billing", { requireLocality: false });
+      if (!billingCheck.valid) {
+        alert(billingCheck.message);
         return;
       }
     }
 
+    setVerifyingAddress(true);
+    try {
+      const pinVerify = await verifyIndianPincodeOnline(shippingInfo.postalCode, shippingInfo.state);
+      if (!pinVerify.valid) {
+        setPinStatus({ checking: false, valid: false, message: pinVerify.message });
+        alert(pinVerify.message);
+        return;
+      }
+      if (!pinVerify.offlineFallback && pinVerify.state) {
+        setPinStatus({
+          checking: false,
+          valid: true,
+          message: `Verified: ${pinVerify.district ? `${pinVerify.district}, ` : ""}${pinVerify.state}`,
+        });
+      }
+
+      if (!billingSameAsShipping) {
+        const billingPinVerify = await verifyIndianPincodeOnline(billingInfo.postalCode, billingInfo.state);
+        if (!billingPinVerify.valid) {
+          alert(`Billing: ${billingPinVerify.message}`);
+          return;
+        }
+      }
+    } finally {
+      setVerifyingAddress(false);
+    }
+
     // Save address for future use
-    const addresses = previousAddresses;
+    const addresses = [...previousAddresses];
     const addressExists = addresses.some(addr => addr.address === shippingInfo.address);
     if (!addressExists) {
       addresses.push(shippingInfo);
@@ -172,8 +202,10 @@ const Checkout = () => {
         });
 
         const websiteInvoiceNumber = `INV-${Math.floor(100000 + Math.random() * 900000)}`;
+        const perItemShipping = checkoutItems.length > 0 ? shippingCost / checkoutItems.length : 0;
         const orderPromises = checkoutItems.map(item => {
-          const itemGst = item.qty * (Number(item.price) * (Number(item.gstPercent !== undefined ? item.gstPercent : 18) / 100));
+          const line = calculateLineItemTotals(item);
+          const lineOrderTotals = calculateOrderTotals([item], perItemShipping);
           return fetch(`${API_BASE_URL}/orders`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -181,8 +213,8 @@ const Checkout = () => {
               productName: item.name || item.productName || item.title || "Product Item",
               productId: item.productId || item._id || item.id || "N/A",
               sku: item.sku !== undefined ? item.sku : undefined,
-              quantity: item.qty || item.quantity || 1,
-              price: item.price * item.qty,
+              quantity: resolveItemQuantity(item),
+              price: line.lineSubtotal,
               userEmail: user.email,
               userName: user.name || `${shippingInfo.firstName} ${shippingInfo.lastName}`,
               phone: shippingInfo.phone,
@@ -193,18 +225,25 @@ const Checkout = () => {
               isInterState: detectedPos.isInterState,
               shippingMethod: selectedShipping,
               paymentMethod: selectedPayment,
-              shippingCost: shippingCost,
-              tax: itemGst,
-              totalAmount: (item.price * item.qty) + itemGst + (shippingCost / checkoutItems.length),
+              shippingCost: perItemShipping,
+              cartItemCount: checkoutItems.length,
+              tax: lineOrderTotals.tax,
+              totalAmount: lineOrderTotals.total,
               variation: item.variation || item.size,
               invoiceNumber: websiteInvoiceNumber,
               razorpayPaymentId: paymentDetails.razorpay_payment_id || undefined,
-              razorpayOrderId: paymentDetails.razorpay_order_id || undefined
+              razorpayOrderId: paymentDetails.razorpay_order_id || undefined,
+              razorpaySignature: paymentDetails.razorpay_signature || undefined
             })
           });
         });
 
         const responses = await Promise.all(orderPromises);
+        const failedRes = responses.find((r) => !r.ok);
+        if (failedRes) {
+          const errBody = await failedRes.json().catch(() => ({}));
+          throw new Error(errBody.message || `Order creation failed (${failedRes.status})`);
+        }
         const firstOrderData = await responses[0].json();
         const dbOrderId = firstOrderData?._id || '';
         if (clearCart && !buyNowItem) clearCart();
@@ -218,7 +257,7 @@ const Checkout = () => {
         });
       } catch (error) {
         console.error("Order failed:", error);
-        alert("Failed to place order. Please try again.");
+        alert(error.message || "Failed to place order. Please try again.");
       }
     };
 
@@ -230,11 +269,18 @@ const Checkout = () => {
       }
 
       try {
-        // 1. Create order on backend
+        // 1. Create order on backend (server recalculates total from DB Product price, qty, GST & shipping)
         const orderRes = await fetch(`${API_BASE_URL}/payment/razorpay/order`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ amount: total })
+          body: JSON.stringify({
+            items: checkoutItems.map((item) => ({
+              productId: item.productId || item._id || item.id,
+              qty: resolveItemQuantity(item),
+              unitPrice: resolveItemUnitPrice(item),
+              gstPercent: item.gstPercent !== undefined ? item.gstPercent : 18
+            }))
+          })
         });
         const orderData = await orderRes.json();
 
@@ -254,25 +300,31 @@ const Checkout = () => {
           image: "/logo1.png",
           order_id: orderData.id,
           handler: async function (response) {
-            // 3. Verify Payment
-            const verifyRes = await fetch(`${API_BASE_URL}/payment/razorpay/verify`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              })
-            });
-            const verifyData = await verifyRes.json();
-
-            if (verifyData.success) {
-              await placeDatabaseOrder({
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id
+            try {
+              // 3. Verify Payment
+              const verifyRes = await fetch(`${API_BASE_URL}/payment/razorpay/verify`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                })
               });
-            } else {
-              alert("Payment Verification Failed!");
+              const verifyData = await verifyRes.json().catch(() => ({}));
+
+              if (verifyRes.ok && verifyData.success) {
+                await placeDatabaseOrder({
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_signature: response.razorpay_signature
+                });
+              } else {
+                alert(verifyData.message || "Payment Verification Failed!");
+              }
+            } catch (verifyErr) {
+              console.error("Payment verification error:", verifyErr);
+              alert("Payment succeeded, but verification failed. Please contact support.");
             }
           },
           prefill: {
@@ -286,6 +338,10 @@ const Checkout = () => {
         };
 
         const paymentObject = new window.Razorpay(options);
+        paymentObject.on('payment.failed', function (response) {
+          console.error("Razorpay payment failed:", response?.error);
+          alert(response?.error?.description || "Payment failed. Please try again.");
+        });
         paymentObject.open();
 
       } catch (error) {
@@ -469,11 +525,27 @@ const Checkout = () => {
                   <input
                     type="text"
                     name="postalCode"
-                    placeholder="Postal Code"
+                    maxLength={6}
+                    placeholder="6-digit Indian PIN Code"
                     value={shippingInfo.postalCode}
-                    onChange={handleShippingChange}
+                    onChange={(e) => {
+                      handleShippingChange(e);
+                      setPinStatus({ checking: false, valid: null, message: "" });
+                    }}
                     required
                   />
+                  {pinStatus.message && (
+                    <small
+                      style={{
+                        display: "block",
+                        marginTop: "4px",
+                        fontWeight: 600,
+                        color: pinStatus.valid ? "#10b981" : "#e3000f",
+                      }}
+                    >
+                      {pinStatus.valid ? `✓ ${pinStatus.message}` : pinStatus.message}
+                    </small>
+                  )}
                 </div>
               </div>
 
@@ -687,8 +759,8 @@ const Checkout = () => {
               <h3>Order Summary</h3>
 
               <div className="itemized-list">
-                {checkoutItems.map(item => (
-                  <div key={item.id} className="summary-product">
+                {checkoutItems.map((item, idx) => (
+                  <div key={item._id || item.productId || item.id || idx} className="summary-product">
                     {/* ✅ Robust Image Loading Logic */}
                     <img
                       src={(item.image || item.img || "").startsWith("/")
@@ -698,8 +770,8 @@ const Checkout = () => {
                     />
                     <div className="sp-details">
                       <p className="sp-name">{item.name}</p>
-                      <p className="sp-qty">Qty: {item.qty}</p>
-                      <p className="sp-price">₹{item.price.toFixed(2)} <span style={{ fontSize: '10px', color: '#6b7280', fontWeight: 'normal' }}>(excl. {item.gstPercent !== undefined ? item.gstPercent : 18}% GST)</span></p>
+                      <p className="sp-qty">Qty: {resolveItemQuantity(item)}</p>
+                      <p className="sp-price">₹{resolveItemUnitPrice(item).toFixed(2)} <span style={{ fontSize: '10px', color: '#6b7280', fontWeight: 'normal' }}>(excl. {item.gstPercent !== undefined ? item.gstPercent : 18}% GST)</span></p>
                     </div>
                   </div>
                 ))}

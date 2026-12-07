@@ -10,6 +10,7 @@ export const LITHIUM_ION_3_7V_2600MAH_BATTERY_SEO = {
     keywords: "3.7v & 2600mah lithium ion rechargeable battery",
     canonicalUrl:
       "https://etosmtechnology.in/product/3.7v-2600mah-lithium-ion-rechargeable-battery",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
     siteName: "ETOSM Technology",
     ogUpdatedTime: "2026-11-08T20:03:57+05:30",
     images: [

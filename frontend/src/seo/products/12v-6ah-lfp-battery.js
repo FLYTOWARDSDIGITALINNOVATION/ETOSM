@@ -9,6 +9,7 @@ export const LFP_12V_6AH_BATTERY_SEO = {
     description:
       "Buy a 12V 6Ah LFP battery for your power needs. Explore a compact lithium iron phosphate battery for backup power and various electrical applications.",
     canonicalUrl: "https://etosmtechnology.in/product/12v-6ah-lfp-battery",
+    googleSiteVerification: "pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY",
     siteName: "ETOSM Technology",
     ogUpdatedTime: "2026-11-30T11:21:11+05:30",
     images: [

@@ -1,9 +1,16 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
+import { calculateOrderTotals, calculateLineItemTotals } from '../utils/orderPricing';
 import './OrderReceipt.css';
 
 const OrderReceipt = ({ order, items, onClose }) => {
     if (!order) return null;
+
+    const computedTotals = calculateOrderTotals(items || [], order.shippingCost || 0);
+    const subtotal = order.subtotal !== undefined ? order.subtotal : computedTotals.subtotal;
+    const tax = order.tax !== undefined ? order.tax : computedTotals.tax;
+    const shippingCost = order.shippingCost !== undefined ? order.shippingCost : computedTotals.shippingCost;
+    const totalAmount = order.totalAmount !== undefined ? order.totalAmount : computedTotals.total;
 
     const handlePrint = () => {
         window.print();
@@ -92,8 +99,8 @@ const OrderReceipt = ({ order, items, onClose }) => {
                                             {item.sku != null && <span style={{ display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#e3000f' }}>SKU: {item.sku}</span>}
                                             {item.variation && <span style={{ display: 'block', fontSize: '12px', color: '#666' }}>Size: {item.variation}</span>}
                                         </td>
-                                        <td>{item.qty}</td>
-                                        <td>₹{(item.price * item.qty).toFixed(2)}</td>
+                                        <td>{calculateLineItemTotals(item).qty}</td>
+                                        <td>₹{calculateLineItemTotals(item).lineSubtotal.toFixed(2)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -103,20 +110,20 @@ const OrderReceipt = ({ order, items, onClose }) => {
                     <div className="receipt-summary">
                         <div className="summary-line">
                             <span>Subtotal:</span>
-                            <span>₹{order.subtotal?.toFixed(2)}</span>
+                            <span>₹{subtotal.toFixed(2)}</span>
                         </div>
                         <div className="summary-line">
                             <span>Shipping:</span>
-                            <span>{order.shippingCost === 0 ? "FREE" : `₹${order.shippingCost.toFixed(2)}`}</span>
+                            <span>{shippingCost === 0 ? "FREE" : `₹${shippingCost.toFixed(2)}`}</span>
                         </div>
                         <div className="summary-line">
                             <span>GST:</span>
-                            <span>₹{order.tax?.toFixed(2)}</span>
+                            <span>₹{tax.toFixed(2)}</span>
                         </div>
                         <hr />
                         <div className="summary-line total">
                             <span>Total:</span>
-                            <span>₹{order.totalAmount?.toFixed(2)}</span>
+                            <span>₹{totalAmount.toFixed(2)}</span>
                         </div>
                     </div>
 

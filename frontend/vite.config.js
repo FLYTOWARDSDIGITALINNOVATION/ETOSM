@@ -188,6 +188,7 @@ function buildProductSeoHeadHtml({
   keywords = '',
   twitterTitle = '',
   canonicalUrl,
+  googleSiteVerification = 'pHqtP4T3elcFXAfw2BeE1jn8qT7xYr5qVNXcRsw2IxY',
   siteName = 'ETOSM Technology',
   ogUpdatedTime = '',
   images = [],
@@ -224,12 +225,15 @@ function buildProductSeoHeadHtml({
   const keywordsTag = keywords
     ? `\n  <meta name="keywords" content="${escapeHtmlAttr(keywords)}" />`
     : '';
+  const verificationTag = googleSiteVerification
+    ? `\n  <meta name="google-site-verification" content="${escapeHtmlAttr(googleSiteVerification)}" />`
+    : '';
 
   const metaHtml = `<!-- Primary SEO Meta Tags -->
   <title>${escapeHtmlAttr(title)}</title>
   <meta name="description" content="${escapeHtmlAttr(description)}" />${keywordsTag}
   <meta name="robots" content="follow, index, max-snippet:-1, max-video-preview:-1, max-image-preview:large" />
-  <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+  <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />${verificationTag}
 
   <!-- Open Graph / Facebook -->
   <meta property="og:locale" content="en_US" />

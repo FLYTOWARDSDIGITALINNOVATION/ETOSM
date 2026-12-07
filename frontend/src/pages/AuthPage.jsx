@@ -24,6 +24,9 @@ const AuthPage = () => {
   const [isLogin, setIsLogin] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [signupBusy, setSignupBusy] = useState(false);
 
   const navigate = useNavigate();
 
@@ -56,8 +59,7 @@ const AuthPage = () => {
   };
 
   /* ===== Backend logic ===== */
-  const handleSignup = async (e) => {
-    e.preventDefault();
+  const handleSendSignupOtp = async () => {
     setError("");
     setSuccess("");
 
@@ -66,22 +68,78 @@ const AuthPage = () => {
       return;
     }
 
+    setSignupBusy(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/signup`, {
+      const res = await fetch(`${API_BASE_URL}/signup/send-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password })
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = { message: `Server error (${res.status}). Please restart the backend server.` };
+      }
 
-      if (!res.ok) setError(data.message);
-      else {
-        setSuccess(data.message);
+      if (!res.ok) {
+        setError(data.message || "Failed to send verification OTP");
+      } else {
+        setOtpSent(true);
+        setOtp("");
+        setSuccess(data.message || `Verification OTP sent to ${email}`);
+      }
+    } catch {
+      setError("Server not reachable");
+    } finally {
+      setSignupBusy(false);
+    }
+  };
+
+  const handleSignup = async (e) => {
+    e.preventDefault();
+    if (!otpSent) {
+      await handleSendSignupOtp();
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    if (!otp.trim()) {
+      setError("Please enter the verification OTP sent to your email");
+      return;
+    }
+
+    setSignupBusy(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/signup/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, otp })
+      });
+
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = { message: `Server error (${res.status}). Please restart the backend server.` };
+      }
+
+      if (!res.ok) {
+        setError(data.message || "OTP verification failed");
+      } else {
+        setSuccess(data.message || "Email verified! Signup successful");
+        setOtpSent(false);
+        setOtp("");
         setIsLogin(true);
       }
     } catch {
       setError("Server not reachable");
+    } finally {
+      setSignupBusy(false);
     }
   };
 
@@ -207,13 +265,25 @@ const AuthPage = () => {
           <div className="auth-tabs">
             <button
               className={`auth-tab ${isLogin ? 'active' : ''}`}
-              onClick={() => setIsLogin(true)}
+              onClick={() => {
+                setIsLogin(true);
+                setOtpSent(false);
+                setOtp("");
+                setError("");
+                setSuccess("");
+              }}
             >
               Login
             </button>
             <button
               className={`auth-tab ${!isLogin ? 'active' : ''}`}
-              onClick={() => setIsLogin(false)}
+              onClick={() => {
+                setIsLogin(false);
+                setOtpSent(false);
+                setOtp("");
+                setError("");
+                setSuccess("");
+              }}
             >
               Sign Up
             </button>
@@ -315,6 +385,7 @@ const AuthPage = () => {
                         type="text"
                         placeholder="Name"
                         value={name}
+                        disabled={otpSent}
                         onChange={(e) => setName(e.target.value)}
                       />
                     </div>
@@ -328,6 +399,7 @@ const AuthPage = () => {
                         type="email"
                         placeholder="email@example.com"
                         value={email}
+                        disabled={otpSent}
                         onChange={(e) => setEmail(e.target.value)}
                       />
                     </div>
@@ -341,6 +413,7 @@ const AuthPage = () => {
                         type={showPassword ? "text" : "password"}
                         placeholder="Create a strong password"
                         value={password}
+                        disabled={otpSent}
                         onChange={(e) => setPassword(e.target.value)}
                       />
                       <button
@@ -356,15 +429,65 @@ const AuthPage = () => {
                     </span>
                   </motion.div>
 
-                  <motion.div variants={itemVariants} className="form-actions checkbox-only">
-                    <label className="terms-check">
-                      <input
-                        type="checkbox"
-                        onChange={(e) => setAcceptedTerms(e.target.checked)}
-                      />
-                      I agree to the ETOSM Technology Terms of Service and Privacy Policy
-                    </label>
-                  </motion.div>
+                  {otpSent && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="input-group"
+                    >
+                      <label>Email Verification OTP</label>
+                      <div className="input-wrapper">
+                        <FaLock className="input-icon" />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="Enter 6-digit OTP from your email"
+                          value={otp}
+                          onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '13px' }}>
+                        <button
+                          type="button"
+                          onClick={handleSendSignupOtp}
+                          disabled={signupBusy}
+                          style={{ background: 'none', border: 'none', color: '#e3000f', cursor: 'pointer', padding: 0, fontWeight: 600 }}
+                        >
+                          Resend OTP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOtpSent(false);
+                            setOtp("");
+                            setError("");
+                            setSuccess("");
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', padding: 0 }}
+                        >
+                          Change Email
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {!otpSent && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="form-actions checkbox-only"
+                    >
+                      <label className="terms-check">
+                        <input
+                          type="checkbox"
+                          checked={acceptedTerms}
+                          onChange={(e) => setAcceptedTerms(e.target.checked)}
+                        />
+                        I agree to the ETOSM Technology Terms of Service and Privacy Policy
+                      </label>
+                    </motion.div>
+                  )}
 
                   {error && <p className="error-text" style={{ color: 'red', fontWeight: 'bold', textAlign: 'center', margin: '10px 0' }}>{error}</p>}
                   {success && <p className="success-text" style={{ color: '#10b981', fontWeight: 'bold', textAlign: 'center', margin: '10px 0' }}>{success}</p>}
@@ -374,9 +497,12 @@ const AuthPage = () => {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     type="submit"
+                    disabled={signupBusy}
                     className="submit-btn"
                   >
-                    Create My Account
+                    {signupBusy
+                      ? (otpSent ? "Verifying OTP..." : "Sending OTP...")
+                      : (otpSent ? "Verify OTP & Create Account" : "Send Verification OTP")}
                   </motion.button>
                 </form>
               </motion.div>
