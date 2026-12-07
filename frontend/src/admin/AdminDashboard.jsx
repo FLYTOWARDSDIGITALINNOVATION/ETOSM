@@ -1,6 +1,6 @@
 import API_BASE_URL from '../apiConfig';
 import React, { useEffect, useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Package,
   ShoppingBag,
@@ -20,7 +20,19 @@ const CACHE_KEY = "admin_dashboard_cache";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const token = localStorage.getItem("token");
+  const currentUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  })();
+  const isTestAdmin =
+    location.pathname.startsWith("/admintest") ||
+    String(currentUser?.email || "").toLowerCase() === "testadmin@etosm.in";
+  const adminBase = isTestAdmin ? "/admintest" : "/admin";
   const authCheckDone = useRef(false);
 
   const getInitialData = () => {
@@ -153,56 +165,56 @@ const AdminDashboard = () => {
         <div className="actions-grid">
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/add-product")}
+            onClick={() => navigate(`${adminBase}/add-product`)}
           >
             <Package size={24} />
             <span>Add Product</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/add-category")}
+            onClick={() => navigate(`${adminBase}/add-category`)}
           >
             <Package size={24} />
             <span>Add Category</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/products")}
+            onClick={() => navigate(`${adminBase}/products`)}
           >
             <Package size={24} />
             <span>Product Management</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/create-invoice")}
+            onClick={() => navigate(`${adminBase}/create-invoice`)}
           >
             <FileText size={24} />
             <span>Create Invoice</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/paid-invoices")}
+            onClick={() => navigate(`${adminBase}/paid-invoices`)}
           >
             <CheckCircle2 size={24} />
             <span>Paid Invoices</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/pending-invoices")}
+            onClick={() => navigate(`${adminBase}/pending-invoices`)}
           >
             <Clock size={24} />
             <span>Pending Invoices</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/quotations")}
+            onClick={() => navigate(`${adminBase}/quotations`)}
           >
             <FileCheck size={24} />
             <span>Quotations</span>
           </button>
           <button
             className="action-btn"
-            onClick={() => navigate("/admin/orders")}
+            onClick={() => navigate(`${adminBase}/orders`)}
           >
             <ShoppingBag size={24} />
             <span>View Orders</span>

@@ -284,63 +284,85 @@ const AdminLayout = ({ children }) => {
     setExpandedMenu(expandedMenu === menu ? null : menu);
   };
 
+  const storedAdminUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  })();
+  const isTestAdmin =
+    location.pathname.startsWith("/admintest") ||
+    String(storedAdminUser?.email || "").toLowerCase() === "testadmin@etosm.in";
+  const adminBase = isTestAdmin ? "/admintest" : "/admin";
+
+  useEffect(() => {
+    if (
+      String(storedAdminUser?.email || "").toLowerCase() === "testadmin@etosm.in" &&
+      location.pathname.startsWith("/admin") &&
+      !location.pathname.startsWith("/admintest")
+    ) {
+      navigate("/admintest", { replace: true });
+    }
+  }, [location.pathname, storedAdminUser?.email, navigate]);
+
   const menuItems = [
     {
       title: "Dashboard",
       icon: LayoutDashboard,
-      path: "/admin",
+      path: `${adminBase}`,
       submenu: null,
     },
     {
       title: "Products",
       icon: Package,
       submenu: [
-        { title: "Product Management", path: "/admin/products" },
-        { title: "Offline Products", path: "/admin/offline-products" },
-        { title: "Add Product", path: "/admin/add-product" },
-        { title: "Add Category", path: "/admin/add-category" },
-        { title: "Bestsellers", path: "/admin/bestsellers" },
+        { title: "Product Management", path: `${adminBase}/products` },
+        { title: "Offline Products", path: `${adminBase}/offline-products` },
+        { title: "Add Product", path: `${adminBase}/add-product` },
+        { title: "Add Category", path: `${adminBase}/add-category` },
+        { title: "Bestsellers", path: `${adminBase}/bestsellers` },
       ],
     },
     {
       title: "Invoices & Billing",
       icon: Receipt,
       submenu: [
-        { title: "Create Invoice", path: "/admin/create-invoice" },
-        { title: "Paid Invoices", path: "/admin/paid-invoices" },
-        { title: "Pending Invoices", path: "/admin/pending-invoices" },
-        { title: "Quotation Management", path: "/admin/quotations" },
-        { title: "Credit Notes", path: "/admin/credit-notes" },
-        { title: "Billing Reports", path: "/admin/billing-reports" },
+        { title: "Create Invoice", path: `${adminBase}/create-invoice` },
+        { title: "Paid Invoices", path: `${adminBase}/paid-invoices` },
+        { title: "Pending Invoices", path: `${adminBase}/pending-invoices` },
+        { title: "Quotation Management", path: `${adminBase}/quotations` },
+        { title: "Credit Notes", path: `${adminBase}/credit-notes` },
+        { title: "Billing Reports", path: `${adminBase}/billing-reports` },
       ],
     },
     {
       title: "Orders & Shipping",
       icon: Truck,
       submenu: [
-        { title: "Orders Management", path: "/admin/orders" },
-        { title: "Shipping Labels", path: "/admin/shipping-labels" },
-        { title: "Store Settings", path: "/admin/store-settings" },
+        { title: "Orders Management", path: `${adminBase}/orders` },
+        { title: "Shipping Labels", path: `${adminBase}/shipping-labels` },
+        { title: "Store Settings", path: `${adminBase}/store-settings` },
       ],
     },
     {
       title: "Customer Management",
       icon: Users,
-      path: "/admin/customers",
+      path: `${adminBase}/customers`,
       submenu: null,
     },
     {
       title: "Support & Reviews",
       icon: MessageSquare,
       submenu: [
-        { title: "Customer Support", path: "/admin/support" },
-        { title: "Product Reviews", path: "/admin/reviews" },
+        { title: "Customer Support", path: `${adminBase}/support` },
+        { title: "Product Reviews", path: `${adminBase}/reviews` },
       ],
     },
     {
       title: "Settings",
       icon: Settings,
-      path: "/admin/settings",
+      path: `${adminBase}/settings`,
       submenu: null,
     },
   ];

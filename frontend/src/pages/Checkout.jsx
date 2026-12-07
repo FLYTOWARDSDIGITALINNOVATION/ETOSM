@@ -274,6 +274,8 @@ const Checkout = () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            customerName: `${shippingInfo.firstName} ${shippingInfo.lastName}`.trim() || user?.name || "",
+            userEmail: user?.email || shippingInfo.email || "",
             items: checkoutItems.map((item) => ({
               productId: item.productId || item._id || item.id,
               qty: resolveItemQuantity(item),

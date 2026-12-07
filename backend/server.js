@@ -11,7 +11,7 @@ const Razorpay = require("razorpay");
 const crypto = require("crypto");
 const { OAuth2Client } = require("google-auth-library");
 const nodemailer = require("nodemailer");
-require("dotenv").config({ path: path.resolve(__dirname, ".env") });
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 const {
   calculateOrderTotals,
   resolveItemUnitPrice,
@@ -79,8 +79,51 @@ app.use(cors({
   credentials: true,
 }));
 
+const http = require("http");
+const { spawn } = require("child_process");
+const TEST_WORKER_PORT = Number(process.env.TEST_WORKER_PORT || (Number(process.env.PORT || 5001) + 1));
+
+app.use((req, res, next) => {
+  if (
+    !process.env.IS_TEST_WORKER &&
+    String(req.headers["x-admin-db"] || "").toLowerCase() === "test"
+  ) {
+    if (!process.env.TEST_MONGO_URI) {
+      return res.status(503).json({ message: "Test database is not configured" });
+    }
+    const proxyHeaders = { ...req.headers };
+    delete proxyHeaders.host;
+    const proxyReq = http.request(
+      {
+        hostname: "127.0.0.1",
+        port: TEST_WORKER_PORT,
+        path: req.originalUrl,
+        method: req.method,
+        headers: proxyHeaders,
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+        proxyRes.pipe(res);
+      }
+    );
+    proxyReq.on("error", (err) => {
+      console.error("Test DB proxy error:", err.message);
+      if (!res.headersSent) {
+        res.status(502).json({ message: "Test DB worker unavailable" });
+      }
+    });
+    req.pipe(proxyReq);
+    return;
+  }
+  next();
+});
+
 app.use(express.json());
-app.use("/uploads", express.static("uploads"));
+const UPLOAD_DIR = process.env.IS_TEST_WORKER ? "uploads_test" : "uploads";
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+app.use("/uploads", express.static(UPLOAD_DIR));
 
 // Auto-rewrite /api to / so it works seamlessly on Live Server Nginx proxies
 app.use((req, res, next) => {
@@ -102,6 +145,16 @@ if (!process.env.MONGO_URI) {
   console.error("👉 Please create 'backend/.env' (copy from backend/.env.example) and add your MongoDB connection string:\n   MONGO_URI=mongodb+srv://...\n");
   process.exit(1);
 }
+
+if (!process.env.JWT_SECRET) {
+  console.error("\n❌ ERROR: JWT_SECRET is missing in backend/.env!");
+  process.exit(1);
+}
+
+const DB_SCOPE = process.env.IS_TEST_WORKER ? "test" : "etosm";
+const JWT_SIGNING_SECRET = process.env.IS_TEST_WORKER
+  ? (process.env.TEST_JWT_SECRET || process.env.JWT_SECRET)
+  : process.env.JWT_SECRET;
 
 mongoose
   .connect(process.env.MONGO_URI)
@@ -126,7 +179,7 @@ mongoose
 
 /* ================= IMAGE UPLOAD ================= */
 const storage = multer.diskStorage({
-  destination: "uploads/",
+  destination: `${UPLOAD_DIR}/`,
   filename: (req, file, cb) =>
     cb(null, Date.now() + path.extname(file.originalname)),
 });
@@ -137,8 +190,11 @@ const verifyAdmin = (req, res, next) => {
   try {
     const token = req.headers.authorization?.split(" ")[1];
     if (!token) return res.status(401).json({ message: "No token" });
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "SECRET_KEY");
+    const decoded = jwt.verify(token, JWT_SIGNING_SECRET);
     if (!decoded.isAdmin) return res.status(403).json({ message: "Admin only" });
+    if (decoded.dbScope !== DB_SCOPE) {
+      return res.status(403).json({ message: "Token not valid for this admin environment" });
+    }
     req.user = decoded;
     next();
   } catch (err) {
@@ -2008,8 +2064,8 @@ app.post("/login", async (req, res) => {
     await user.save();
 
     const token = jwt.sign(
-      { id: user._id, isAdmin: user.isAdmin },
-      process.env.JWT_SECRET || "SECRET_KEY",
+      { id: user._id, isAdmin: user.isAdmin, dbScope: DB_SCOPE },
+      JWT_SIGNING_SECRET,
       { expiresIn: "1d" }
     );
 
@@ -2037,8 +2093,8 @@ app.post("/logout", async (req, res) => {
 
     if (token) {
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || "SECRET_KEY");
-        if (decoded?.id) {
+        const decoded = jwt.verify(token, JWT_SIGNING_SECRET);
+        if (decoded?.id && decoded?.dbScope === DB_SCOPE) {
           user = await User.findById(decoded.id);
         }
       } catch {
@@ -2077,7 +2133,7 @@ app.post("/forgot-password", async (req, res) => {
       });
     }
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET || "SECRET_KEY", { expiresIn: "15m" });
+    const token = jwt.sign({ id: user._id, dbScope: DB_SCOPE }, JWT_SIGNING_SECRET, { expiresIn: "15m" });
     const appOrigin = req.headers.origin || "http://localhost:3000";
     const resetLink = `${appOrigin}/reset-password?token=${token}`;
 
@@ -2113,7 +2169,10 @@ app.post("/reset-password", async (req, res) => {
     const { token, newPassword } = req.body;
     if (!token || !newPassword) return res.status(400).json({ message: "Invalid request" });
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "SECRET_KEY");
+    const decoded = jwt.verify(token, JWT_SIGNING_SECRET);
+    if (decoded.dbScope !== DB_SCOPE) {
+      return res.status(403).json({ message: "Token not valid for this environment" });
+    }
     const user = await User.findById(decoded.id);
     if (!user) return res.status(404).json({ message: "User not found" });
 
@@ -2154,8 +2213,8 @@ app.post("/google-login-custom", async (req, res) => {
     }
 
     const jwtToken = jwt.sign(
-      { id: user._id, isAdmin: user.isAdmin },
-      process.env.JWT_SECRET || "SECRET_KEY",
+      { id: user._id, isAdmin: user.isAdmin, dbScope: DB_SCOPE },
+      JWT_SIGNING_SECRET,
       { expiresIn: "1d" }
     );
 
@@ -6385,6 +6444,8 @@ function verifyRazorpaySignature(orderId, paymentId, signature) {
 const paymentOrderSchema = new mongoose.Schema({
   razorpayOrderId: { type: String, required: true, unique: true },
   amountPaise: { type: Number, required: true },
+  customerName: { type: String, default: "" },
+  userEmail: { type: String, default: "" },
   used: { type: Boolean, default: false },
 }, { timestamps: true });
 const PaymentOrder = mongoose.model("PaymentOrder", paymentOrderSchema, "paymentorders");
@@ -6855,7 +6916,7 @@ const razorpay = new Razorpay({
 // CREATE ORDER (recalculates total authoritatively on server; ignores client amount)
 app.post("/payment/razorpay/order", async (req, res) => {
   try {
-    const { items = [], currency = "INR" } = req.body || {};
+    const { items = [], currency = "INR", customerName = "", userName = "", userEmail = "" } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "Order items are required to create payment order." });
     }
@@ -6906,7 +6967,15 @@ app.post("/payment/razorpay/order", async (req, res) => {
     if (order?.id) {
       await PaymentOrder.findOneAndUpdate(
         { razorpayOrderId: order.id },
-        { $set: { razorpayOrderId: order.id, amountPaise, used: false } },
+        {
+          $set: {
+            razorpayOrderId: order.id,
+            amountPaise,
+            customerName: String(customerName || userName || "").trim(),
+            userEmail: String(userEmail || "").trim().toLowerCase(),
+            used: false,
+          },
+        },
         { upsert: true }
       );
     }
@@ -6936,4 +7005,26 @@ app.post("/payment/razorpay/verify", async (req, res) => {
 
 /* ================= SERVER ================= */
 const PORT = process.env.PORT || 5001;
-app.listen(PORT, "0.0.0.0", () => console.log(`ETOSM Server running on port ${PORT}`));
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`ETOSM Server running on port ${PORT} (${process.env.IS_TEST_WORKER ? "TEST DB worker" : "PRIMARY DB"})`);
+});
+
+if (!process.env.IS_TEST_WORKER && process.env.TEST_MONGO_URI) {
+  const testWorker = spawn(process.execPath, [__filename], {
+    cwd: __dirname,
+    env: {
+      ...process.env,
+      MONGO_URI: process.env.TEST_MONGO_URI,
+      PORT: String(TEST_WORKER_PORT),
+      IS_TEST_WORKER: "1",
+    },
+    stdio: "inherit",
+  });
+  process.on("SIGTERM", () => testWorker.kill("SIGTERM"));
+  process.on("SIGINT", () => testWorker.kill("SIGINT"));
+  process.on("exit", () => {
+    try {
+      testWorker.kill();
+    } catch {}
+  });
+}

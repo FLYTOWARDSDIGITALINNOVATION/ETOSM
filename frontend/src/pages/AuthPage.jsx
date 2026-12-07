@@ -150,9 +150,13 @@ const AuthPage = () => {
     setLoggingIn(true);
 
     try {
+      const loginHeaders = { "Content-Type": "application/json" };
+      if (String(email || "").trim().toLowerCase() === "testadmin@etosm.in") {
+        loginHeaders["x-admin-db"] = "test";
+      }
       const res = await fetch(`${API_BASE_URL}/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: loginHeaders,
         body: JSON.stringify({ email, password })
       });
 
@@ -167,7 +171,11 @@ const AuthPage = () => {
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
 
-      window.location.href = data.user.isAdmin ? "/admin" : "/";
+      const adminPath =
+        String(data.user.email || "").toLowerCase() === "testadmin@etosm.in"
+          ? "/admintest"
+          : "/admin";
+      window.location.href = data.user.isAdmin ? adminPath : "/";
     } catch (err) {
       setError("Server not reachable");
       setLoggingIn(false);
@@ -199,7 +207,11 @@ const AuthPage = () => {
 
         localStorage.setItem("token", data.token);
         localStorage.setItem("user", JSON.stringify(data.user));
-        window.location.href = data.user.isAdmin ? "/admin" : "/";
+        const adminPath =
+        String(data.user.email || "").toLowerCase() === "testadmin@etosm.in"
+          ? "/admintest"
+          : "/admin";
+      window.location.href = data.user.isAdmin ? adminPath : "/";
       } catch (err) {
         setError("Google Login failed");
       }

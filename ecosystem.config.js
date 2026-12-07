@@ -16,8 +16,6 @@ module.exports = {
       env_production: {
         NODE_ENV: 'production',
         PORT: 5007,
-        MONGO_URI: 'mongodb+srv://ETOSM:ETOSM@cluster0.nh4rh0w.mongodb.net/?appName=Cluster0',
-        JWT_SECRET: 'Etosm_secret_key_2026',
       },
     },
   ],

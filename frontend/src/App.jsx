@@ -120,6 +120,31 @@ function App() {
             <Route path="/admin/support" element={<AdminSupportPage />} />
             <Route path="/admin/reviews" element={<AdminReviewsPage />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
+
+            {/* Test Admin (/admintest - uses 'test' DB) */}
+            <Route path="/admintest" element={<AdminDashboard />} />
+            <Route path="/admintest/products" element={<ProductManagementPage />} />
+            <Route path="/admintest/offline-products" element={<OfflineProductsPage />} />
+            <Route path="/admintest/bestsellers" element={<AdminBestsellersPage />} />
+            <Route path="/admintest/create-invoice" element={<CreateInvoicePage />} />
+            <Route path="/admintest/invoices" element={<CreateInvoicePage />} />
+            <Route path="/admintest/paid-invoices" element={<PaidInvoicesPage />} />
+            <Route path="/admintest/pending-invoices" element={<PendingInvoicesPage />} />
+            <Route path="/admintest/quotations" element={<QuotationManagementPage />} />
+            <Route path="/admintest/add-category" element={<AddCategory />} />
+            <Route path="/admintest/add-product" element={<AddProduct />} />
+            <Route path="/admintest/remove-product" element={<ProductManagementPage />} />
+            <Route path="/admintest/edit-product/:id" element={<EditProductPage />} />
+            <Route path="/admintest/orders" element={<AdminOrdersPage />} />
+            <Route path="/admintest/customers" element={<AdminCustomersPage />} />
+            <Route path="/admintest/billing-reports" element={<BillingReportsPage />} />
+            <Route path="/admintest/credit-notes" element={<CreditNotesPage />} />
+            <Route path="/admintest/shipping-labels" element={<ShippingLabelsPage />} />
+            <Route path="/admintest/store-settings" element={<AdminShippingSettings />} />
+            <Route path="/admintest/shipping-settings" element={<AdminShippingSettings />} />
+            <Route path="/admintest/support" element={<AdminSupportPage />} />
+            <Route path="/admintest/reviews" element={<AdminReviewsPage />} />
+            <Route path="/admintest/settings" element={<AdminSettings />} />
           </Routes>
         </Router>
       </CartProvider>

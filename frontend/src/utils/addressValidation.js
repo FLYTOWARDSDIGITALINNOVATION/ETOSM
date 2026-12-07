@@ -96,11 +96,10 @@ export function validateAddressDetails(info = {}, label = "Shipping", { requireL
   }
 
   const street = String(info.address || "").trim();
-  const streetLetters = (street.match(/[a-zA-Z]/g) || []).length;
-  if (street.length < 5 || streetLetters < 3 || /(.)\1{4,}/.test(street)) {
+  if (!street) {
     return {
       valid: false,
-      message: `${label}: Please enter a complete, valid street address (at least 5 characters, e.g. house/flat no. & street name).`,
+      message: `${label}: Please enter your street address.`,
     };
   }
 
