@@ -866,9 +866,6 @@ const BillingReportsPage = () => {
               <FileSpreadsheet size={16} />
               <span>Export Date-Wise CSV</span>
             </button>
-            <button className="r-btn icon-only" onClick={fetchBillingReports} title="Refresh Data">
-              <RefreshCw size={16} />
-            </button>
           </div>
         </div>
 
@@ -1303,7 +1300,7 @@ const BillingReportsPage = () => {
               <div className="auditor-tab-content">
                 <div className="tab-actions-header">
                   <div>
-                    <h3>Auditor-Ready Invoice & GST Sales Register (BUG-016)</h3>
+                    <h3>Auditor-Ready Invoice & GST Sales Register</h3>
                     <p className="section-desc">
                       Statutory date-wise invoice register with source order IDs, credit note linkage, CGST/SGST/IGST breakdown, and net adjusted sales.
                     </p>
@@ -1432,7 +1429,7 @@ const BillingReportsPage = () => {
               <div className="skusales-tab-content">
                 <div className="tab-actions-header">
                   <div>
-                    <h3>SKU-Wise Sales Quantity Report (BUG-017)</h3>
+                    <h3>SKU-Wise Sales Quantity Report</h3>
                     <p className="section-desc">
                       Aggregated sales quantities by SKU with units credited via return credit notes and net turnover.
                     </p>
@@ -1533,7 +1530,7 @@ const BillingReportsPage = () => {
               <div className="bestsellers-tab-content">
                 <div className="tab-actions-header">
                   <div>
-                    <h3>Best-Selling Products & Ranking (BUG-018)</h3>
+                    <h3>Best-Selling Products & Ranking</h3>
                     <p className="section-desc">
                       Ranked performance net of returned units and credit notes. Toggle between Net Units Sold and Net Sales Revenue.
                     </p>

@@ -510,9 +510,6 @@ EToSM Technology Support`;
               <FileSpreadsheet size={16} />
               <span>Export CSV</span>
             </button>
-            <button className="pending-btn icon-only" onClick={fetchPendingInvoices} title="Refresh">
-              <RefreshCw size={17} />
-            </button>
           </div>
         </div>
 

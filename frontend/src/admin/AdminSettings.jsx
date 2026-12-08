@@ -278,12 +278,24 @@ const AdminSettings = () => {
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label>Next Sequence Number</label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     name="invoiceSequence"
-                    min="1"
                     placeholder="e.g. 101"
-                    value={settings.invoiceSequence || 1}
-                    onChange={handleChange}
+                    value={settings.invoiceSequence ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, "");
+                      setSettings((prev) => ({
+                        ...prev,
+                        invoiceSequence: val,
+                      }));
+                    }}
+                    onBlur={() => {
+                      const num = parseInt(settings.invoiceSequence, 10);
+                      if (!num || num < 1) {
+                        setSettings((prev) => ({ ...prev, invoiceSequence: 1 }));
+                      }
+                    }}
                     required
                   />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>
@@ -342,12 +354,24 @@ const AdminSettings = () => {
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label>Next Sequence Number</label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     name="creditNoteSequence"
-                    min="1"
                     placeholder="e.g. 5 or 101"
-                    value={settings.creditNoteSequence || 1}
-                    onChange={handleChange}
+                    value={settings.creditNoteSequence ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, "");
+                      setSettings((prev) => ({
+                        ...prev,
+                        creditNoteSequence: val,
+                      }));
+                    }}
+                    onBlur={() => {
+                      const num = parseInt(settings.creditNoteSequence, 10);
+                      if (!num || num < 1) {
+                        setSettings((prev) => ({ ...prev, creditNoteSequence: 1 }));
+                      }
+                    }}
                     required
                   />
                   <small style={{ color: "#64748b", marginTop: "4px", display: "block" }}>

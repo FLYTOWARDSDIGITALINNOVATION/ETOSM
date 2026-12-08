@@ -430,13 +430,6 @@ const PaidInvoicesPage = () => {
           <div className="pi-header-actions">
             <button
               className="pi-btn pi-btn-secondary"
-              onClick={fetchPaidInvoices}
-              title="Refresh invoice list"
-            >
-              <RefreshCw size={15} /> Refresh
-            </button>
-            <button
-              className="pi-btn pi-btn-secondary"
               onClick={handleExportCSV}
               title="Export all filtered records to CSV spreadsheet"
             >

@@ -1347,22 +1347,34 @@ const QuotationManagementPage = () => {
                               </td>
                               <td>
                                 <input
-                                  type="number"
-                                  min="1"
+                                  type="text"
+                                  inputMode="numeric"
                                   className="item-input center"
-                                  value={item.quantity}
-                                  onChange={(e) => handleItemChange(idx, "quantity", Math.max(1, Number(e.target.value)))}
+                                  value={item.quantity ?? ""}
+                                  onChange={(e) => {
+                                    const digits = e.target.value.replace(/\D/g, "");
+                                    handleItemChange(idx, "quantity", digits === "" ? "" : Math.max(1, Number(digits)));
+                                  }}
+                                  onBlur={() => {
+                                    if (!item.quantity || Number(item.quantity) < 1) {
+                                      handleItemChange(idx, "quantity", 1);
+                                    }
+                                  }}
                                 />
                               </td>
                               <td>
                                 <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
                                   <input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
+                                    type="text"
+                                    inputMode="decimal"
                                     className="item-input right"
-                                    value={item.unitPrice}
-                                    onChange={(e) => handleItemChange(idx, "unitPrice", e.target.value)}
+                                    value={item.unitPrice ?? ""}
+                                    onChange={(e) => {
+                                      const raw = e.target.value.replace(/[^0-9.]/g, "");
+                                      const parts = raw.split(".");
+                                      const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
+                                      handleItemChange(idx, "unitPrice", sanitized);
+                                    }}
                                   />
                                   <button
                                     type="button"
@@ -1390,27 +1402,31 @@ const QuotationManagementPage = () => {
                               </td>
                               <td>
                                 <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
+                                  type="text"
+                                  inputMode="decimal"
                                   placeholder="0%"
                                   className="item-input center"
-                                  value={item.discountPercent}
-                                  onChange={(e) => handleItemChange(idx, "discountPercent", e.target.value)}
+                                  value={item.discountPercent ?? ""}
+                                  onChange={(e) => {
+                                    const raw = e.target.value.replace(/[^0-9.]/g, "");
+                                    const parts = raw.split(".");
+                                    const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
+                                    handleItemChange(idx, "discountPercent", sanitized);
+                                  }}
                                 />
                               </td>
                               <td>
                                 <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  step="any"
+                                  type="text"
+                                  inputMode="decimal"
                                   className="item-input center"
                                   placeholder="18"
                                   value={item.gstPercent === 0 ? "0" : (item.gstPercent ?? "")}
                                   onChange={(e) => {
-                                    const val = e.target.value;
-                                    handleItemChange(idx, "gstPercent", val === "" ? "" : Number(val));
+                                    const raw = e.target.value.replace(/[^0-9.]/g, "");
+                                    const parts = raw.split(".");
+                                    const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
+                                    handleItemChange(idx, "gstPercent", sanitized);
                                   }}
                                 />
                               </td>
@@ -1487,11 +1503,16 @@ const QuotationManagementPage = () => {
                         </div>
                       </div>
                       <input
-                        type="number"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="Discount value"
-                        value={formData.overallDiscountValue}
-                        onChange={(e) => setFormData({ ...formData, overallDiscountValue: e.target.value })}
+                        value={formData.overallDiscountValue ?? ""}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9.]/g, "");
+                          const parts = raw.split(".");
+                          const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
+                          setFormData({ ...formData, overallDiscountValue: sanitized });
+                        }}
                       />
                     </div>
 
@@ -1530,10 +1551,15 @@ const QuotationManagementPage = () => {
                     <div className="summary-shipping-row">
                       <span>Delivery / Shipping (₹):</span>
                       <input
-                        type="number"
-                        min="0"
-                        value={formData.shippingCharges}
-                        onChange={(e) => setFormData({ ...formData, shippingCharges: e.target.value })}
+                        type="text"
+                        inputMode="decimal"
+                        value={formData.shippingCharges ?? ""}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9.]/g, "");
+                          const parts = raw.split(".");
+                          const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
+                          setFormData({ ...formData, shippingCharges: sanitized });
+                        }}
                         placeholder="0"
                       />
                     </div>
@@ -1619,9 +1645,6 @@ const QuotationManagementPage = () => {
                 >
                   <Receipt size={16} />
                   <span>Invoices</span>
-                </button>
-                <button className="q-btn icon-only" onClick={fetchQuotations} title="Refresh">
-                  <RefreshCw size={17} />
                 </button>
               </div>
             </div>

@@ -804,7 +804,44 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     doc.line(11, hsnTableY, 198, hsnTableY);
   });
 
-  drawPageFooter(2, 2);
+  // Render full Terms & Conditions / Customer Notes (supports unlimited length across pages)
+  const rawNotes = String(invoiceData.notes || "").trim();
+  let currentPage = 2;
+  if (rawNotes) {
+    let notesY = hsnTableY + 12;
+    if (notesY > 258) {
+      drawPageFooter(currentPage, currentPage);
+      doc.addPage();
+      currentPage += 1;
+      notesY = 20;
+    }
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(...darkSlate);
+    doc.text("Terms & Conditions / Notes:", 11, notesY);
+    notesY += 5.5;
+
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...bodyText);
+    const noteLines = doc.splitTextToSize(rawNotes, 186);
+    for (const line of noteLines) {
+      if (notesY > 272) {
+        drawPageFooter(currentPage, currentPage);
+        doc.addPage();
+        currentPage += 1;
+        notesY = 20;
+      }
+      doc.text(line, 11, notesY);
+      notesY += 4.2;
+    }
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    drawPageFooter(p, totalPages);
+  }
 
   return doc;
 }

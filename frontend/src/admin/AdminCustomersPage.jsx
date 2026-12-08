@@ -392,9 +392,6 @@ const AdminCustomersPage = () => {
               <FileSpreadsheet size={16} />
               <span>Export CSV</span>
             </button>
-            <button className="c-btn icon-only" onClick={fetchCustomers} title="Refresh List">
-              <Clock size={16} />
-            </button>
           </div>
         </div>
 

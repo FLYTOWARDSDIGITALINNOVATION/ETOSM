@@ -168,12 +168,6 @@ mongoose
     await seedAdminUser();
     await seedSubcategories();
     await normalizeInvoiceNumbers();
-    if ((await PaidInvoice.estimatedDocumentCount()) === 0) {
-      await reconcilePaidInvoicesCollection();
-    }
-    if ((await ShippingLabel.estimatedDocumentCount()) === 0) {
-      await reconcileShippingLabelsCollection();
-    }
   })
   .catch((err) => console.log(err));
 
@@ -2483,8 +2477,6 @@ app.put("/admin/settings", verifyAdmin, async (req, res) => {
 app.post("/admin/settings/sync-sequences", verifyAdmin, async (req, res) => {
   try {
     await normalizeInvoiceNumbers();
-    await reconcilePaidInvoicesCollection();
-    await reconcileShippingLabelsCollection();
     const nextInv = await getNextInvoiceNumber(false, true);
     const nextCN = await getNextCreditNoteNumber(false, true);
     const nextQt = await generateNextDocumentNumber({

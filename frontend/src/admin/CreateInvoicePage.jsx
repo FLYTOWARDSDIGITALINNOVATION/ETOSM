@@ -2339,45 +2339,25 @@ const CreateInvoicePage = () => {
                         {/* Quantity */}
                         <td>
                           <div className="inv-qty-control">
-                            <button
-                              type="button"
-                              className="qty-btn"
-                              onClick={() =>
-                                handleUpdateItem(
-                                  index,
-                                  "quantity",
-                                  Math.max(1, (Number(item.quantity) || 1) - 1)
-                                )
-                              }
-                            >
-                              -
-                            </button>
                             <input
-                              type="number"
-                              min="1"
+                              type="text"
+                              inputMode="numeric"
                               className="qty-input"
                               value={item.quantity}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, "");
                                 handleUpdateItem(
                                   index,
                                   "quantity",
-                                  Math.max(1, Number(e.target.value) || 1)
-                                )
-                              }
+                                  digits === "" ? "" : Math.max(1, parseInt(digits, 10))
+                                );
+                              }}
+                              onBlur={() => {
+                                if (!item.quantity || Number(item.quantity) < 1) {
+                                  handleUpdateItem(index, "quantity", 1);
+                                }
+                              }}
                             />
-                            <button
-                              type="button"
-                              className="qty-btn"
-                              onClick={() =>
-                                handleUpdateItem(
-                                  index,
-                                  "quantity",
-                                  (Number(item.quantity) || 1) + 1
-                                )
-                              }
-                            >
-                              +
-                            </button>
                           </div>
                         </td>
 
@@ -2386,14 +2366,14 @@ const CreateInvoicePage = () => {
                           <div className="inv-price-input-wrap">
                             <span className="currency-prefix">₹</span>
                             <input
-                              type="number"
-                              min="0"
-                              step="any"
+                              type="text"
+                              inputMode="decimal"
                               className="inv-item-input price"
                               value={item.unitPrice}
-                              onChange={(e) =>
-                                handleUpdateItem(index, "unitPrice", e.target.value)
-                              }
+                              onChange={(e) => {
+                                const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+                                handleUpdateItem(index, "unitPrice", cleaned);
+                              }}
                             />
                             <button
                               type="button"
@@ -2415,15 +2395,15 @@ const CreateInvoicePage = () => {
                         <td>
                           <div className="inv-disc-control">
                             <input
-                              type="number"
-                              min="0"
-                              step="any"
+                              type="text"
+                              inputMode="decimal"
                               className="disc-input"
                               placeholder="0"
                               value={item.discountValue || ""}
-                              onChange={(e) =>
-                                handleUpdateItem(index, "discountValue", e.target.value)
-                              }
+                              onChange={(e) => {
+                                const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+                                handleUpdateItem(index, "discountValue", cleaned);
+                              }}
                             />
                             <button
                               type="button"
@@ -2458,16 +2438,14 @@ const CreateInvoicePage = () => {
                         <td>
                           <div className="inv-gst-control">
                             <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="any"
+                              type="text"
+                              inputMode="decimal"
                               className="gst-input"
                               placeholder="0"
                               value={item.gstPercent === 0 ? "0" : (item.gstPercent ?? "")}
                               onChange={(e) => {
-                                const val = e.target.value;
-                                handleUpdateItem(index, "gstPercent", val === "" ? "" : Number(val));
+                                const val = e.target.value.replace(/[^0-9.]/g, "");
+                                handleUpdateItem(index, "gstPercent", val === "" ? "" : Math.min(100, Number(val)));
                               }}
                             />
                             <span className="gst-suffix">%</span>
@@ -2527,7 +2505,8 @@ const CreateInvoicePage = () => {
                     rows="5"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Enter warranty and payment terms..."
+                    placeholder="Enter warranty, terms & conditions, or customer notes..."
+                    style={{ minHeight: "120px", resize: "vertical" }}
                   ></textarea>
                 </div>
 
@@ -2585,11 +2564,11 @@ const CreateInvoicePage = () => {
                       <span>Invoice Discount:</span>
                       <div className="extra-disc-inputs">
                         <input
-                          type="number"
-                          min="0"
+                          type="text"
+                          inputMode="decimal"
                           placeholder="0"
                           value={overallDiscountValue || ""}
-                          onChange={(e) => setOverallDiscountValue(e.target.value)}
+                          onChange={(e) => setOverallDiscountValue(e.target.value.replace(/[^0-9.]/g, ""))}
                         />
                         <button
                           type="button"
@@ -2642,13 +2621,12 @@ const CreateInvoicePage = () => {
                       <div className="shipping-label-group">
                         <span>Shipping & Freight:</span>
                         <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
                           className="shipping-input"
                           placeholder="0"
                           value={shippingCharges || ""}
-                          onChange={(e) => setShippingCharges(e.target.value)}
+                          onChange={(e) => setShippingCharges(e.target.value.replace(/[^0-9.]/g, ""))}
                         />
                       </div>
                       <span>
@@ -2729,16 +2707,9 @@ const CreateInvoicePage = () => {
 
                 {/* Main Action Buttons */}
                 <div className="inv-summary-actions">
-                  <button
-                    className="inv-btn inv-btn-primary full"
-                    onClick={() => handleDownloadPdf()}
-                  >
-                    <Download size={16} /> Generate & Download PDF
-                  </button>
-
                   <div className="inv-summary-sub-actions">
                     <button
-                      className="inv-btn inv-btn-secondary"
+                      className="inv-btn inv-btn-primary"
                       onClick={() => handleSaveInvoice()}
                       disabled={savingInvoice}
                     >

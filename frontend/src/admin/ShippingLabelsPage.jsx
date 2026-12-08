@@ -546,9 +546,6 @@ const ShippingLabelsPage = () => {
               <Sparkles size={16} />
               <span>Load Sample PDF</span>
             </button>
-            <button className="sl-btn icon-only" onClick={fetchSources} title="Refresh Source Orders">
-              <RefreshCw size={16} />
-            </button>
           </div>
         </div>
 
