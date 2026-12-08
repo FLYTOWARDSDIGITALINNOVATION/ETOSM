@@ -2270,7 +2270,7 @@ const CreateInvoicePage = () => {
                       <th style={{ minWidth: "160px" }}>Product Item & Details</th>
                       <th style={{ width: "84px" }}>Quantity</th>
                       <th style={{ width: "115px" }}>
-                        Unit Price (₹)
+                        Unit Price (₹):
                         <span style={{ display: "block", fontSize: "10px", fontWeight: 600, color: taxPreference === "inclusive" ? "#e3000f" : "#64748b" }}>
                           {taxPreference === "inclusive" ? "Incl. GST" : "Excl. GST"}
                         </span>
@@ -2366,13 +2366,15 @@ const CreateInvoicePage = () => {
                           <div className="inv-price-input-wrap">
                             <span className="currency-prefix">₹</span>
                             <input
-                              type="text"
+                              type="number"
+                              min="0"
+                              step="any"
                               inputMode="decimal"
                               className="inv-item-input price"
-                              value={item.unitPrice}
+                              placeholder="0"
+                              value={item.unitPrice === 0 ? "" : (item.unitPrice ?? "")}
                               onChange={(e) => {
-                                const cleaned = e.target.value.replace(/[^0-9.]/g, "");
-                                handleUpdateItem(index, "unitPrice", cleaned);
+                                handleUpdateItem(index, "unitPrice", e.target.value);
                               }}
                             />
                             <button
@@ -2445,7 +2447,7 @@ const CreateInvoicePage = () => {
                               value={item.gstPercent === 0 ? "0" : (item.gstPercent ?? "")}
                               onChange={(e) => {
                                 const val = e.target.value.replace(/[^0-9.]/g, "");
-                                handleUpdateItem(index, "gstPercent", val === "" ? "" : Math.min(100, Number(val)));
+                                handleUpdateItem(index, "gstPercent", val === "" ? "" : Number(val) > 100 ? "100" : val);
                               }}
                             />
                             <span className="gst-suffix">%</span>
