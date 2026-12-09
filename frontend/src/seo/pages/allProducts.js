@@ -18,6 +18,6 @@ export const ALL_PRODUCTS_SEO = {
     organizationType: "ElectronicsStore",
     placeId: "https://etosmtechnology.in/#place",
     locationId: "https://etosmtechnology.in/#place",
-    webpageUrl: "https://etosmtechnology.in/all-products/",
+    webpageUrl: "https://etosmtechnology.in/all-products",
   },
 };

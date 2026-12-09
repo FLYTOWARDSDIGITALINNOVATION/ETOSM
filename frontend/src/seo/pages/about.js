@@ -17,7 +17,7 @@ export const ABOUT_SEO = {
     organizationType: ["ElectronicsStore", "Organization"],
     placeId: "https://etosmtechnology.in/#place",
     locationId: "https://etosmtechnology.in/#place",
-    webpageUrl: "https://etosmtechnology.in/about/",
+    webpageUrl: "https://etosmtechnology.in/about",
     primaryImageUrl: "https://etosmtechnology.in/logo1.png",
     datePublished: "2026-06-11T14:59:29+05:30",
     dateModified: "2026-11-28T10:45:54+05:30",
