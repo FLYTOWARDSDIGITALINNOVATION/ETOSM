@@ -524,6 +524,7 @@ const AdminCustomersPage = () => {
                 <table className="customers-table">
                   <thead>
                     <tr>
+                      <th className="col-sno" style={{ width: "52px", textAlign: "center" }}>S.NO</th>
                       <th className="col-customer">CUSTOMER & COMPANY</th>
                       <th className="col-mobile">MOBILE NUMBER</th>
                       <th className="col-address">FULL ADDRESS & LOCATION</th>
@@ -534,13 +535,17 @@ const AdminCustomersPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredCustomers.map((c) => {
+                    {filteredCustomers.map((c, index) => {
                       const formattedPhone = formatPhoneNumber(c.phone);
                       const waPhone = getWaPhone(c.phone);
                       const fullAddress = formatFullAddress(c);
 
                       return (
                         <tr key={c._id || c.email}>
+                          {/* S.No */}
+                          <td className="col-sno" style={{ textAlign: "center", fontWeight: 600, color: "#64748b" }}>
+                            {index + 1}
+                          </td>
                           {/* 1. Name & Company */}
                           <td className="col-customer">
                             <div className="customer-name-block">

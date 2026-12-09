@@ -2340,16 +2340,18 @@ const CreateInvoicePage = () => {
                         <td>
                           <div className="inv-qty-control">
                             <input
-                              type="text"
+                              type="number"
+                              min="1"
+                              step="1"
                               inputMode="numeric"
                               className="qty-input"
                               value={item.quantity}
                               onChange={(e) => {
-                                const digits = e.target.value.replace(/\D/g, "");
+                                const val = e.target.value;
                                 handleUpdateItem(
                                   index,
                                   "quantity",
-                                  digits === "" ? "" : Math.max(1, parseInt(digits, 10))
+                                  val === "" ? "" : Math.max(1, parseInt(val, 10) || 1)
                                 );
                               }}
                               onBlur={() => {
@@ -2440,13 +2442,16 @@ const CreateInvoicePage = () => {
                         <td>
                           <div className="inv-gst-control">
                             <input
-                              type="text"
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="any"
                               inputMode="decimal"
                               className="gst-input"
                               placeholder="0"
                               value={item.gstPercent === 0 ? "0" : (item.gstPercent ?? "")}
                               onChange={(e) => {
-                                const val = e.target.value.replace(/[^0-9.]/g, "");
+                                const val = e.target.value;
                                 handleUpdateItem(index, "gstPercent", val === "" ? "" : Number(val) > 100 ? "100" : val);
                               }}
                             />
@@ -2566,11 +2571,13 @@ const CreateInvoicePage = () => {
                       <span>Invoice Discount:</span>
                       <div className="extra-disc-inputs">
                         <input
-                          type="text"
+                          type="number"
+                          min="0"
+                          step="any"
                           inputMode="decimal"
                           placeholder="0"
                           value={overallDiscountValue || ""}
-                          onChange={(e) => setOverallDiscountValue(e.target.value.replace(/[^0-9.]/g, ""))}
+                          onChange={(e) => setOverallDiscountValue(e.target.value)}
                         />
                         <button
                           type="button"
@@ -2623,12 +2630,14 @@ const CreateInvoicePage = () => {
                       <div className="shipping-label-group">
                         <span>Shipping & Freight:</span>
                         <input
-                          type="text"
+                          type="number"
+                          min="0"
+                          step="any"
                           inputMode="decimal"
                           className="shipping-input"
                           placeholder="0"
                           value={shippingCharges || ""}
-                          onChange={(e) => setShippingCharges(e.target.value.replace(/[^0-9.]/g, ""))}
+                          onChange={(e) => setShippingCharges(e.target.value)}
                         />
                       </div>
                       <span>
@@ -2914,7 +2923,7 @@ const CreateInvoicePage = () => {
               <div className="inv-modal-header">
                 <div className="inv-modal-title">
                   <Package size={18} color="#e3000f" />
-                  <h3>Select Product from Catalog ({products.length})</h3>
+                  <h3>Select Product from Catalog ({products.filter((p) => !(p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft")).length})</h3>
                 </div>
                 <button
                   className="inv-modal-close"
@@ -2962,6 +2971,8 @@ const CreateInvoicePage = () => {
               <div className="inv-picker-list">
                 {products
                   .filter((p) => {
+                    const isUnpub = p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
+                    if (isUnpub) return false;
                     const matchesCat = pickerCategory === "all" || p.category === pickerCategory;
 
                     if (!pickerSearch.trim()) return matchesCat;

@@ -1252,13 +1252,15 @@ const CreditNotesPage = () => {
                             </td>
                             <td>
                               <input
-                                type="text"
+                                type="number"
+                                min="0"
+                                step="1"
                                 inputMode="numeric"
                                 className={`item-inp center ${item.maxEligibleQty !== undefined && item.quantity > item.maxEligibleQty ? "over-credit-error" : ""}`}
                                 value={item.quantity === 0 ? "0" : (item.quantity ?? "")}
                                 onChange={(e) => {
-                                  const digits = e.target.value.replace(/\D/g, "");
-                                  handleItemChange(idx, "quantity", digits === "" ? "" : Math.max(0, Number(digits)));
+                                  const val = e.target.value;
+                                  handleItemChange(idx, "quantity", val === "" ? "" : Math.max(0, parseInt(val, 10) || 0));
                                 }}
                               />
                               {item.maxEligibleQty !== undefined && (
@@ -1269,30 +1271,29 @@ const CreditNotesPage = () => {
                             </td>
                             <td>
                               <input
-                                type="text"
+                                type="number"
+                                min="0"
+                                step="any"
                                 inputMode="decimal"
                                 className="item-inp right"
                                 value={item.unitPrice ?? ""}
                                 onChange={(e) => {
-                                  const raw = e.target.value.replace(/[^0-9.]/g, "");
-                                  const parts = raw.split(".");
-                                  const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
-                                  handleItemChange(idx, "unitPrice", sanitized);
+                                  handleItemChange(idx, "unitPrice", e.target.value);
                                 }}
                               />
                             </td>
                             <td>
                               <input
-                                type="text"
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="any"
                                 inputMode="decimal"
                                 className="item-inp center"
                                 placeholder="18"
                                 value={item.gstPercent === 0 ? "0" : (item.gstPercent ?? "")}
                                 onChange={(e) => {
-                                  const raw = e.target.value.replace(/[^0-9.]/g, "");
-                                  const parts = raw.split(".");
-                                  const sanitized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join("")}` : raw;
-                                  handleItemChange(idx, "gstPercent", sanitized);
+                                  handleItemChange(idx, "gstPercent", e.target.value);
                                 }}
                               />
                             </td>

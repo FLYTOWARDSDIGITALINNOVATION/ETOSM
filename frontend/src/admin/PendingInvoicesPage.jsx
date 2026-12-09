@@ -494,14 +494,20 @@ EToSM Technology Support`;
           <div className="pending-header-actions">
             <button
               className="pending-btn secondary"
-              onClick={() => navigate("/admin/create-invoice")}
+              onClick={() => {
+                const adminBase = window.location.pathname.startsWith("/admintest") ? "/admintest" : "/admin";
+                navigate(`${adminBase}/create-invoice`);
+              }}
             >
               <Plus size={16} />
               <span>Create Invoice</span>
             </button>
             <button
               className="pending-btn secondary"
-              onClick={() => navigate("/admin/paid-invoices")}
+              onClick={() => {
+                const adminBase = window.location.pathname.startsWith("/admintest") ? "/admintest" : "/admin";
+                navigate(`${adminBase}/paid-invoices`);
+              }}
             >
               <CheckCircle2 size={16} />
               <span>Paid Invoices</span>

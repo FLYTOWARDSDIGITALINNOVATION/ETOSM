@@ -144,6 +144,7 @@ const AdminOrdersPage = () => {
               <table className="orders-table">
                 <thead>
                   <tr>
+                    <th style={{ width: "52px", textAlign: "center" }}>S.No</th>
                     <th>Order ID</th>
                     <th>Invoice ID</th>
                     <th>Customer</th>
@@ -170,8 +171,11 @@ const AdminOrdersPage = () => {
                         (o.sku != null && String(o.sku).toLowerCase().includes(term))
                       );
                     })
-                    .map((o) => (
+                    .map((o, index) => (
                     <tr key={o._id} className="order-row-card">
+                      <td data-label="S.No" style={{ textAlign: "center", fontWeight: 600, color: "#64748b" }}>
+                        {index + 1}
+                      </td>
                       <td className="col-order-id" data-label="Order ID">
                         <span className="order-id-val">#{o._id?.slice(-6) || 'N/A'}</span>
                       </td>

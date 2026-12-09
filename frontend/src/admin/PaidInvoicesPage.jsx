@@ -437,7 +437,10 @@ const PaidInvoicesPage = () => {
             </button>
             <button
               className="pi-btn pi-btn-primary"
-              onClick={() => navigate("/admin/create-invoice")}
+              onClick={() => {
+                const adminBase = window.location.pathname.startsWith("/admintest") ? "/admintest" : "/admin";
+                navigate(`${adminBase}/create-invoice`);
+              }}
             >
               <Plus size={15} /> Create Invoice
             </button>
