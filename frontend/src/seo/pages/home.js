@@ -1,6 +1,6 @@
 export const HOME_SEO = {
-  paths: ["/", "/home"],
-  outputDirs: [["home"]],
+ paths: ["/"],
+outputDirs: [[]],
   kind: "page",
   head: {
     title: "Electronic Components Online India | EToSM",

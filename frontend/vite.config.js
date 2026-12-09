@@ -145,7 +145,7 @@ function buildSeoHeadHtml({
   <title>${title}</title>
   <meta name="description" content="${description}" />${keywordsTag}
   <meta name="robots" content="follow, index, max-snippet:-1, max-video-preview:-1, max-image-preview:large" />
-  <link rel="canonical" href="${canonicalUrl}" />${verificationTag}
+  <link rel="canonical" href="${normalizedCanonical}" />${verificationTag}
 
   <!-- Open Graph / Facebook -->
   <meta property="og:locale" content="en_US" />
