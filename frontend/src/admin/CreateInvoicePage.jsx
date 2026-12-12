@@ -129,6 +129,8 @@ const CreateInvoicePage = () => {
   const [sourceOrderNumber, setSourceOrderNumber] = useState("");
   const [allowDuplicateOrder, setAllowDuplicateOrder] = useState(false);
   const [duplicateOrderWarning, setDuplicateOrderWarning] = useState(null);
+  const lastSavedSignatureRef = useRef(null);
+  const lastSavedInvoiceNumberRef = useRef(null);
   const [quotationReference, setQuotationReference] = useState("");
   const [quotationId, setQuotationId] = useState("");
   const [availableQuotations, setAvailableQuotations] = useState([]);
@@ -139,7 +141,7 @@ const CreateInvoicePage = () => {
     return d.toISOString().split("T")[0];
   });
   const [paymentTerms, setPaymentTerms] = useState("Net 15");
-  const [taxPreference, setTaxPreference] = useState("exclusive"); // "exclusive" | "inclusive"
+  const [taxPreference, setTaxPreference] = useState("inclusive"); // "exclusive" | "inclusive"
   const [placeOfSupply, setPlaceOfSupply] = useState("33 - Tamil Nadu");
   const [paymentMode, setPaymentMode] = useState("Bank Transfer");
   const [paymentStatus, setPaymentStatus] = useState("Paid");
@@ -207,14 +209,14 @@ const CreateInvoicePage = () => {
 
   // Overall Invoice Adjustments
   const [shippingCharges, setShippingCharges] = useState(0);
-  const [shippingTaxInclusive, setShippingTaxInclusive] = useState(false);
-  const [shippingGstPercent, setShippingGstPercent] = useState(0);
+  const [shippingTaxInclusive, setShippingTaxInclusive] = useState(true);
+  const [shippingGstPercent, setShippingGstPercent] = useState(18);
   const [shippingSacCode, setShippingSacCode] = useState("996812");
   const [sourceOrderTotal, setSourceOrderTotal] = useState(0);
   const [overallDiscountType, setOverallDiscountType] = useState("percent");
   const [overallDiscountValue, setOverallDiscountValue] = useState(0);
   const [notes, setNotes] = useState(
-    "1. Goods once sold will not be taken back or exchanged.\n2. Standard manufacturer warranty applies.\n3. Subject to Coimbatore, Tamil Nadu jurisdiction."
+    () => localStorage.getItem("etosm_last_invoice_notes") ?? ""
   );
 
   // Bank & Settlement Details (synced with Admin Settings)
@@ -860,6 +862,8 @@ const CreateInvoicePage = () => {
       } else {
         setOverallDiscountType("percent");
         setOverallDiscountValue(0);
+      lastSavedSignatureRef.current = null;
+      lastSavedInvoiceNumberRef.current = null;
       }
 
       setShippingCharges(Number(inv.shippingCharges) || 0);
@@ -920,12 +924,24 @@ const CreateInvoicePage = () => {
       gstPercent: gst
     };
 
-    // Replace first empty item or append
-    if (items.length === 1 && !items[0].name && items[0].unitPrice === 0) {
-      setItems([newItem]);
-    } else {
-      setItems((prev) => [...prev, newItem]);
-    }
+    // Replace first empty item, increment quantity if already added, or append
+    const prodRef = prod.offlineProductId || prod._id;
+    setItems((prev) => {
+      if (prev.length === 1 && !prev[0].name && prev[0].unitPrice === 0) {
+        return [newItem];
+      }
+      const existingIdx = prev.findIndex(
+        (it) =>
+          (prodRef && it.productRef && String(it.productRef) === String(prodRef)) ||
+          (prodId && it.productId && String(it.productId) === String(prodId))
+      );
+      if (existingIdx !== -1) {
+        return prev.map((it, idx) =>
+          idx === existingIdx ? { ...it, quantity: (Number(it.quantity) || 0) + 1 } : it
+        );
+      }
+      return [...prev, newItem];
+    });
 
     setProductPickerOpen(false);
     showToast(`Added "${prod.name}"${isUnpublished ? " (Unpublished Item)" : ""} to invoice`);
@@ -1146,6 +1162,7 @@ const CreateInvoicePage = () => {
 
   // Save Invoice to Database
   const handleSaveInvoice = async (quiet = false) => {
+    if (savingInvoice) return null;
     if (!customer.name.trim()) {
       showToast("Please enter or select a customer name", "error");
       return null;
@@ -1162,6 +1179,21 @@ const CreateInvoicePage = () => {
     }
 
     const isExistingInvoiceUpdate = Boolean(editingInvoiceId);
+    const currentSignature = JSON.stringify({
+      customerName: customer.name.trim(),
+      customerPhone: (customer.phone || "").trim(),
+      grandTotal: invoiceCalculations.grandTotal,
+      items: validItems.map((i) => ({
+        name: i.name.trim(),
+        quantity: i.quantity,
+        unitPrice: i.unitPrice
+      }))
+    });
+
+    if (!isExistingInvoiceUpdate && lastSavedSignatureRef.current === currentSignature) {
+      showToast("This invoice was already saved! Click 'New Invoice' to create another.", "error");
+      return null;
+    }
 
     setSavingInvoice(true);
     try {
@@ -1212,6 +1244,7 @@ const CreateInvoicePage = () => {
           productRef: i.productRef,
           name: i.name.trim(),
           description: i.description || "",
+          hsnCode: i.hsnCode || i.hsn || "",
           quantity: i.quantity,
           unitPrice: i.unitPrice,
           enteredPrice: i.unitPrice,
@@ -1273,6 +1306,9 @@ const CreateInvoicePage = () => {
 
       cacheClear("admin_paid_invoices");
       cacheClear("admin_pending_invoices");
+      if (notes !== undefined) {
+        localStorage.setItem("etosm_last_invoice_notes", notes);
+      }
 
       const savedInvNum = data.invoice?.invoiceNumber || data.invoiceNumber || invoiceNumber;
       if (!quiet) {
@@ -1288,6 +1324,11 @@ const CreateInvoicePage = () => {
           navigate(editingReturnPath);
         }, 650);
         return data;
+      }
+
+      if (!isExistingInvoiceUpdate) {
+        lastSavedSignatureRef.current = currentSignature;
+        lastSavedInvoiceNumberRef.current = savedInvNum;
       }
 
       fetchInvoicesHistory();
@@ -1317,7 +1358,7 @@ const CreateInvoicePage = () => {
     const data = customInvoiceData
       ? { ...customInvoiceData, items: validItems.length > 0 ? validItems : customInvoiceData.items }
       : {
-          invoiceNumber,
+          invoiceNumber: lastSavedInvoiceNumberRef.current || invoiceNumber,
           sourceOrderNumber: (sourceOrderNumber || "").trim(),
           quotationReference: (quotationReference || "").trim(),
           source: (sourceOrderNumber || "").trim(),
@@ -1398,7 +1439,7 @@ const CreateInvoicePage = () => {
     const data = customInvoiceData
       ? { ...customInvoiceData, items: validItems.length > 0 ? validItems : customInvoiceData.items }
       : {
-          invoiceNumber,
+          invoiceNumber: lastSavedInvoiceNumberRef.current || invoiceNumber,
           sourceOrderNumber: (sourceOrderNumber || "").trim(),
           quotationReference: (quotationReference || "").trim(),
           source: (sourceOrderNumber || "").trim(),
@@ -1500,11 +1541,14 @@ const CreateInvoicePage = () => {
         }
       ]);
       setShippingCharges(0);
-      setShippingTaxInclusive(false);
-      setShippingGstPercent(0);
+      setShippingTaxInclusive(true);
+      setShippingGstPercent(18);
       setShippingSacCode("996812");
+      setNotes(localStorage.getItem("etosm_last_invoice_notes") ?? "");
       setSourceOrderTotal(0);
       setOverallDiscountValue(0);
+      lastSavedSignatureRef.current = null;
+      lastSavedInvoiceNumberRef.current = null;
       fetchLiveStoreSettings().then((sData) => {
         setBankDetails((prev) => ({ ...prev, ...resolveBankDetails(null, sData) }));
       });
@@ -2332,6 +2376,24 @@ const CreateInvoicePage = () => {
                                   handleUpdateItem(index, "description", e.target.value)
                                 }
                               />
+                              <input
+                                type="text"
+                                className="inv-item-hsn-input"
+                                placeholder="HSN (e.g. 8507)"
+                                title="HSN / SAC Code"
+                                value={item.hsnCode || item.hsn || ""}
+                                onChange={(e) =>
+                                  handleUpdateItem(index, "hsnCode", e.target.value)
+                                }
+                                style={{
+                                  width: "110px",
+                                  fontSize: "12px",
+                                  padding: "3px 6px",
+                                  border: "1px solid #cbd5e1",
+                                  borderRadius: "4px",
+                                  marginLeft: "6px",
+                                }}
+                              />
                             </div>
                           </div>
                         </td>
@@ -2379,14 +2441,6 @@ const CreateInvoicePage = () => {
                                 handleUpdateItem(index, "unitPrice", e.target.value);
                               }}
                             />
-                            <button
-                              type="button"
-                              className={`tax-mode-pill-btn ${item.isTaxInclusive ? "inclusive" : "exclusive"}`}
-                              onClick={() => handleToggleItemTaxInclusive(index)}
-                              title={item.isTaxInclusive ? "Price is GST Inclusive (MRP). Click to switch to Exclusive." : "Price is GST Exclusive (Base). Click to switch to Inclusive."}
-                            >
-                              {item.isTaxInclusive ? "Incl" : "Excl"}
-                            </button>
                           </div>
                           {item.isTaxInclusive && Number(item.unitPrice) > 0 && (
                             <span className="inv-derived-base-hint" title="Derived base taxable rate before GST">
@@ -2923,7 +2977,7 @@ const CreateInvoicePage = () => {
               <div className="inv-modal-header">
                 <div className="inv-modal-title">
                   <Package size={18} color="#e3000f" />
-                  <h3>Select Product from Catalog ({products.filter((p) => !(p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft")).length})</h3>
+                  <h3>Select Product from Catalog ({products.filter((p) => p.isOfflineProduct || !(p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft")).length})</h3>
                 </div>
                 <button
                   className="inv-modal-close"
@@ -2971,7 +3025,7 @@ const CreateInvoicePage = () => {
               <div className="inv-picker-list">
                 {products
                   .filter((p) => {
-                    const isUnpub = p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
+                    const isUnpub = !p.isOfflineProduct && (p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft");
                     if (isUnpub) return false;
                     const matchesCat = pickerCategory === "all" || p.category === pickerCategory;
 

@@ -285,6 +285,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   const blockStartY = 50;
 
   const customerName = invoiceData.customerName || invoiceData.customer?.name || "Customer / Organization";
+  const customerCompany = (invoiceData.customerCompany || invoiceData.customer?.company || "").trim();
   const customerAddress = invoiceData.customerAddress || invoiceData.customer?.address || "";
   const customerGstin = invoiceData.customerGstin || invoiceData.customer?.gstin || "";
   const placeOfSupply = invoiceData.placeOfSupply || "Tamil Nadu";
@@ -297,6 +298,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   );
 
   const shippingName = invoiceData.shippingName || customerName;
+  const shippingCompany = (invoiceData.shippingCompany || customerCompany || "").trim();
   const shippingAddress = invoiceData.shippingAddress || customerAddress;
   const shippingPhone = invoiceData.shippingPhone || invoiceData.customerPhone || "";
 
@@ -305,35 +307,34 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.setFontSize(7.5);
   doc.setTextColor(...primaryRed);
   doc.text("BILLED TO (BUYER):", custX, blockStartY);
-  doc.text("SHIPPED TO (CONSIGNEE):", shipX, blockStartY);
 
-  // Line 2: Entity / Customer Names (Locked to exact same horizontal baseline)
+  // Line 2: Entity / Customer Name
   const nameY = blockStartY + 4.2;
   doc.setFont("Helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(...darkSlate);
-  doc.text(customerName.slice(0, 42), custX, nameY);
-  doc.text(shippingName.slice(0, 42), shipX, nameY);
+  doc.text(customerName.slice(0, 60), custX, nameY);
 
-  // Line 3 & 4: Addresses (Locked to exact same horizontal baseline)
+  if (customerCompany) {
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(...darkSlate);
+    doc.text(customerCompany.slice(0, 60), custX, nameY + 4.0);
+  }
+
+  // Line 3 & 4: Addresses
   doc.setFont("Helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...bodyText);
 
-  const addrStartY = nameY + 4.2;
+  const addrStartY = nameY + (customerCompany ? 8.0 : 4.2);
   const addrLines = customerAddress ? doc.splitTextToSize(customerAddress, 85).slice(0, 2) : ["Tamil Nadu TN, India"];
   addrLines.forEach((line, idx) => {
     doc.text(line, custX, addrStartY + (idx * 3.8));
   });
 
-  const targetShipAddr = hasSeparateShipping ? shippingAddress : customerAddress;
-  const shipAddrLines = targetShipAddr ? doc.splitTextToSize(targetShipAddr, 85).slice(0, 2) : ["Tamil Nadu TN, India"];
-  shipAddrLines.forEach((line, idx) => {
-    doc.text(line, shipX, addrStartY + (idx * 3.8));
-  });
-
-  // Line 5: Footnote / Place of Supply & Consignee Note (Locked to exact same baseline)
-  const detailsY = addrStartY + (Math.max(addrLines.length, shipAddrLines.length) * 3.8);
+  // Line 5: Footnote / Place of Supply
+  const detailsY = addrStartY + (addrLines.length * 3.8);
 
   let leftDetailY = detailsY;
   if (customerGstin) {
@@ -341,19 +342,6 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     leftDetailY += 3.8;
   }
   doc.text(`Place of supply: ${placeOfSupply}`, custX, leftDetailY);
-
-  let rightDetailY = detailsY;
-  if (hasSeparateShipping && shippingPhone) {
-    doc.text(`Contact: ${shippingPhone}`, shipX, rightDetailY);
-    rightDetailY += 3.8;
-  } else if (!hasSeparateShipping) {
-    doc.setFont("Helvetica", "italic");
-    doc.setTextColor(...mutedText);
-    doc.text("Same as billing address", shipX, rightDetailY);
-    doc.setFont("Helvetica", "normal");
-    doc.setTextColor(...bodyText);
-    rightDetailY += 3.8;
-  }
 
   // 2. Tax Invoice Title
   const titleY = 91;
@@ -402,10 +390,12 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   let tableY = 117;
   const colX = {
     desc: 14,
-    hsn: 96,
-    qty: 122,
-    unitPrice: 150,
-    taxes: 166,
+    hsn: 78,
+    qty: 98,
+    unitPrice: 120,
+    disc: 135,
+    taxable: 157,
+    taxes: 170,
     amount: 196
   };
 
@@ -415,14 +405,16 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.line(11, tableY, 198, tableY);
 
   doc.setFont("Helvetica", "bold");
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(...bodyText);
   doc.text("Description", colX.desc, tableY + 4.8);
   doc.text("HSN/SAC", colX.hsn, tableY + 4.8);
-  doc.text("Quantity", colX.qty, tableY + 4.8, { align: "center" });
+  doc.text("Qty", colX.qty, tableY + 4.8, { align: "center" });
   doc.text("Unit Price", colX.unitPrice, tableY + 4.8, { align: "right" });
-  doc.text("Taxes", colX.taxes, tableY + 4.8);
-  doc.text("Amount", colX.amount, tableY + 4.8, { align: "right" });
+  doc.text("Disc", colX.disc, tableY + 4.8, { align: "right" });
+  doc.text("Taxable", colX.taxable, tableY + 4.8, { align: "right" });
+  doc.text("GST", colX.taxes, tableY + 4.8, { align: "center" });
+  doc.text("Line Total", colX.amount, tableY + 4.8, { align: "right" });
 
   tableY += 6.5;
   doc.line(11, tableY, 198, tableY);
@@ -480,20 +472,6 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   const hasTaxableShipping = shippingChargesVal > 0 && (shippingTaxVal > 0 || shippingGstRate > 0);
 
   const printableItems = [...items];
-  if (hasTaxableShipping) {
-    printableItems.push({
-      name: "Shipping & Freight Charges",
-      sku: "",
-      hsn: shippingSacCode,
-      quantity: 1,
-      unitPrice: shippingChargesVal,
-      enteredPrice: shippingChargesVal,
-      baseUnitPrice: shippingTaxableVal,
-      taxableAmount: shippingTaxableVal,
-      gstPercent: shippingGstRate,
-      isTaxInclusive: Boolean(invoiceData.shippingTaxInclusive)
-    });
-  }
 
   printableItems.forEach((item) => {
     const startRowY = tableY;
@@ -515,8 +493,10 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     });
 
     const baselineY = startRowY + 3.8;
-    const hsnVal = item.hsn || item.hsnCode || "8507";
-    doc.text(hsnVal, colX.hsn, baselineY);
+    const hsnVal = (item.hsnCode || item.hsn || "").trim();
+    if (hsnVal) {
+      doc.text(hsnVal, colX.hsn, baselineY);
+    }
 
     const qtyVal = Number(item.quantity || 1);
     const qtyText = `${qtyVal.toFixed(2)} Units`;
@@ -529,19 +509,29 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
           ? (item.taxableAmount / qtyVal)
           : (isInclusive ? (Number(item.unitPrice || 0) / (1 + taxPercent / 100)) : Number(item.unitPrice || 0)));
 
-    const priceText = Number(baseUnitPrice || 0).toLocaleString("en-IN", {
+    const enteredUnitPrice = Number(item.enteredPrice !== undefined ? item.enteredPrice : (item.unitPrice || 0));
+    const priceText = enteredUnitPrice.toLocaleString("en-IN", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });
     doc.text(priceText, colX.unitPrice, baselineY, { align: "right" });
 
-    doc.text(`GST ${taxPercent}%`, colX.taxes, baselineY);
+    const discText = Number(item.discountPercent || 0) > 0
+      ? `${Number(item.discountPercent)}%`
+      : (Number(item.discountAmount || 0) > 0 ? `${Number(item.discountAmount).toFixed(0)}` : "0%");
+    doc.text(discText, colX.disc, baselineY, { align: "right" });
 
-    const lineAmount = item.taxableAmount !== undefined
-      ? item.taxableAmount
+    const lineTaxable = item.taxableAmount !== undefined
+      ? Number(item.taxableAmount)
       : (Number(baseUnitPrice || 0) * qtyVal);
+    drawCurrencyAmount(doc, lineTaxable, colX.taxable, baselineY, 7.5, darkSlate, false);
 
-    drawCurrencyAmount(doc, lineAmount, colX.amount, baselineY, 8, darkSlate, false);
+    doc.text(`${taxPercent}%`, colX.taxes, baselineY, { align: "center" });
+
+    const lineTotal = item.totalAmount !== undefined
+      ? Number(item.totalAmount)
+      : (lineTaxable * (1 + taxPercent / 100));
+    drawCurrencyAmount(doc, lineTotal, colX.amount, baselineY, 7.5, darkSlate, false);
 
     tableY += rowHeight;
     doc.setDrawColor(...borderLine);
@@ -585,6 +575,38 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   );
   doc.text(`UPI ID: ${bankUpi}`, leftX, splitY + 24.5);
 
+  let leftCursorY = splitY + 30.5;
+  const page1Notes = String(invoiceData.notes || "")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u00A0/g, " ")
+    .trim();
+  let remainingNotesText = "";
+  if (page1Notes) {
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...darkSlate);
+    doc.text("Terms & Conditions / Notes:", leftX, leftCursorY);
+    leftCursorY += 4.2;
+
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(...bodyText);
+    const p1NoteLines = doc.splitTextToSize(page1Notes, 84);
+    let printedCount = 0;
+    for (const line of p1NoteLines) {
+      if (leftCursorY > 248) break;
+      doc.text(line, leftX, leftCursorY);
+      leftCursorY += 3.6;
+      printedCount += 1;
+    }
+    if (printedCount < p1NoteLines.length) {
+      remainingNotesText = p1NoteLines.slice(printedCount).join(" ").trim();
+    }
+    leftCursorY += 2.5;
+  }
+
   // Disclaimer text
   doc.setFont("Helvetica", "normal");
   doc.setFontSize(7);
@@ -593,7 +615,10 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     "This is an electronically generated document and hence does not require a physical signature. By completing the order on www.etosmtechnology.in, you agree to all the terms on \"Terms of Service\" Page on www.etosmtechnology.in.";
   const discLines = doc.splitTextToSize(disclaimer, 84);
   discLines.forEach((dLine, dIdx) => {
-    doc.text(dLine, leftX, splitY + 30 + dIdx * 3.4);
+    const dy = leftCursorY + dIdx * 3.4;
+    if (dy <= 272) {
+      doc.text(dLine, leftX, dy);
+    }
   });
 
   // RIGHT COLUMN: Untaxed, GST, Totals Box
@@ -609,7 +634,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.setTextColor(...darkSlate);
   doc.text("Untaxed Amount", summaryLeft + 3, calcY + 4.5);
   const untaxedVal = invoiceData.grossSubtotal !== undefined
-    ? Number(invoiceData.grossSubtotal || 0) + (hasTaxableShipping ? shippingTaxableVal : 0)
+    ? Number(invoiceData.grossSubtotal || 0)
     : (invoiceData.taxableSubtotal || invoiceData.grandTotal || 0);
   drawCurrencyAmount(doc, untaxedVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
   calcY += 6.5;
@@ -644,10 +669,10 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     calcY += 6.5;
   }
 
-  // Shipping row if present and NOT already itemized as a taxable GST line
-  if (shippingChargesVal > 0 && !hasTaxableShipping) {
+  // Shipping row in summary box
+  if (shippingChargesVal > 0) {
     doc.text(`Shipping & Freight (SAC ${shippingSacCode})`, summaryLeft + 3, calcY + 4.5);
-    drawCurrencyAmount(doc, shippingChargesVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+    drawCurrencyAmount(doc, hasTaxableShipping ? shippingTaxableVal : shippingChargesVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
     calcY += 6.5;
   }
 
@@ -707,15 +732,35 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   doc.addPage();
   drawPageHeader(2, 2);
 
-  // Title: HSN Summary
-  const hsnTitleY = 52;
+  // Page 2: Remaining Terms & Conditions (if overflowed from Page 1)
+  let page2CursorY = 46;
+  if (remainingNotesText) {
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...bodyText);
+    const p2Lines = doc.splitTextToSize(remainingNotesText, 186);
+    for (const line of p2Lines) {
+      if (page2CursorY > 240) break;
+      doc.text(line, 11, page2CursorY);
+      page2CursorY += 4.2;
+    }
+    page2CursorY += 6;
+  }
+
+  // Title: HSN Summary (move to a new page if Terms & Conditions pushed it too low)
+  let hsnTitleY = remainingNotesText ? Math.max(52, page2CursorY) : 52;
+  if (hsnTitleY > 225) {
+    doc.addPage();
+    drawPageHeader(doc.getNumberOfPages(), doc.getNumberOfPages());
+    hsnTitleY = 52;
+  }
   doc.setFont("Helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(...darkSlate);
   doc.text("HSN Summary", 11, hsnTitleY);
 
   // HSN Table Header
-  let hsnTableY = 60;
+  let hsnTableY = hsnTitleY + 8;
   doc.setFillColor(...lightBg);
   doc.rect(11, hsnTableY, 187, 7, "F");
 
@@ -753,7 +798,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   // Group items (including taxable shipping SAC 996812) by HSN/SAC Code & GST Rate
   const hsnMap = {};
   printableItems.forEach((item) => {
-    const code = item.hsn || item.hsnCode || "8507";
+    const code = (item.hsnCode || item.hsn || "").trim();
     const qty = Number(item.quantity || 1);
     const gstRate = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
     const baseUnit = item.baseUnitPrice !== undefined
@@ -806,37 +851,6 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
 
   // Render full Terms & Conditions / Customer Notes (supports unlimited length across pages)
   const rawNotes = String(invoiceData.notes || "").trim();
-  let currentPage = 2;
-  if (rawNotes) {
-    let notesY = hsnTableY + 12;
-    if (notesY > 258) {
-      drawPageFooter(currentPage, currentPage);
-      doc.addPage();
-      currentPage += 1;
-      notesY = 20;
-    }
-    doc.setFont("Helvetica", "bold");
-    doc.setFontSize(9);
-    doc.setTextColor(...darkSlate);
-    doc.text("Terms & Conditions / Notes:", 11, notesY);
-    notesY += 5.5;
-
-    doc.setFont("Helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(...bodyText);
-    const noteLines = doc.splitTextToSize(rawNotes, 186);
-    for (const line of noteLines) {
-      if (notesY > 272) {
-        drawPageFooter(currentPage, currentPage);
-        doc.addPage();
-        currentPage += 1;
-        notesY = 20;
-      }
-      doc.text(line, 11, notesY);
-      notesY += 4.2;
-    }
-  }
-
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
@@ -1169,8 +1183,10 @@ export async function generateEtosmCreditNotePdf(cn, customAssets = {}) {
       doc.text(line, colX.desc, baselineY + lIdx * 4.2);
     });
 
-    const hsnVal = String(item.hsn || item.hsnCode || "8507");
-    doc.text(hsnVal, colX.hsn, baselineY);
+    const hsnVal = String(item.hsnCode || item.hsn || "").trim();
+    if (hsnVal) {
+      doc.text(hsnVal, colX.hsn, baselineY);
+    }
 
     const qtyVal = item.quantity !== undefined && item.quantity !== null && item.quantity !== "" ? Number(item.quantity) || 0 : 1;
     doc.text(`${qtyVal.toFixed(2)} Units`, colX.qty, baselineY, { align: "center" });
@@ -1498,8 +1514,10 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   doc.setFont("Helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(...darkSlate);
-  doc.text(customerName.slice(0, 42), custX, nameY);
-  doc.text(shippingName.slice(0, 42), shipX, nameY);
+  const billedDisplayName = customerCompany ? `${customerName} (${customerCompany})` : customerName;
+  const shippedDisplayName = shippingCompany ? `${shippingName} (${shippingCompany})` : shippingName;
+  doc.text(billedDisplayName.slice(0, 46), custX, nameY);
+  doc.text(shippedDisplayName.slice(0, 46), shipX, nameY);
 
   // Line 3 & 4: Addresses (Locked to exact same horizontal baseline)
   doc.setFont("Helvetica", "normal");
@@ -1628,7 +1646,7 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
     const rawTitle = String(item.name || item.title || item.productName || `Item #${index + 1}`).trim();
     const conciseTitle = rawTitle.length > 55 ? rawTitle.slice(0, 52) + "..." : rawTitle;
 
-    const hsn = String(item.hsn || item.hsnCode || "8504").trim();
+    const hsn = String(item.hsnCode || item.hsn || "").trim();
     const qty = Number(item.quantity) || 1;
     const rate = Number(item.unitPrice || item.rate) || 0;
     const gstPct = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
@@ -1909,29 +1927,35 @@ export async function generateEtosmBulkInvoicesPdf(invoicesList = [], periodLabe
   masterDoc.setTextColor(197, 27, 36);
   masterDoc.text(`INR ${totalGross.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, 160, 69);
 
-  // Table of Invoices (up to 26 rows on summary sheet)
-  let tableY = 78;
-  masterDoc.setFillColor(241, 245, 249);
-  masterDoc.rect(11, tableY, 187, 6, "F");
-  masterDoc.rect(11, tableY, 187, 6);
-  masterDoc.setFont("Helvetica", "bold");
-  masterDoc.setFontSize(7.5);
-  masterDoc.setTextColor(51, 65, 85);
-  masterDoc.text("#", 14, tableY + 4.2);
-  masterDoc.text("INVOICE #", 22, tableY + 4.2);
-  masterDoc.text("DATE", 52, tableY + 4.2);
-  masterDoc.text("CUSTOMER & GSTIN", 76, tableY + 4.2);
-  masterDoc.text("PLACE OF SUPPLY", 125, tableY + 4.2);
-  masterDoc.text("STATUS", 160, tableY + 4.2);
-  masterDoc.text("TOTAL (INR)", 195, tableY + 4.2, { align: "right" });
+  // Table of Invoices (paginated across as many pages as needed)
+  const drawRegisterTableHeader = (doc, y) => {
+    doc.setFillColor(241, 245, 249);
+    doc.rect(11, y, 187, 6, "F");
+    doc.rect(11, y, 187, 6);
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(7.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text("#", 14, y + 4.2);
+    doc.text("INVOICE #", 22, y + 4.2);
+    doc.text("DATE", 52, y + 4.2);
+    doc.text("CUSTOMER & GSTIN", 76, y + 4.2);
+    doc.text("PLACE OF SUPPLY", 125, y + 4.2);
+    doc.text("STATUS", 160, y + 4.2);
+    doc.text("TOTAL (INR)", 195, y + 4.2, { align: "right" });
+    doc.setFont("Helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(15, 23, 42);
+    return y + 6;
+  };
 
-  tableY += 6;
-  masterDoc.setFont("Helvetica", "normal");
-  masterDoc.setFontSize(7);
-  masterDoc.setTextColor(15, 23, 42);
+  let tableY = drawRegisterTableHeader(masterDoc, 78);
 
-  const displayRows = invoicesList.slice(0, 26);
-  displayRows.forEach((inv, idx) => {
+  invoicesList.forEach((inv, idx) => {
+    if (tableY > 272) {
+      masterDoc.addPage("a4", "portrait");
+      tableY = drawRegisterTableHeader(masterDoc, 18);
+    }
+
     const rowY = tableY + 4;
     masterDoc.text(String(idx + 1), 14, rowY);
     masterDoc.setFont("Helvetica", "bold");
@@ -1949,16 +1973,10 @@ export async function generateEtosmBulkInvoicesPdf(invoicesList = [], periodLabe
     masterDoc.line(11, tableY, 198, tableY);
   });
 
-  if (invoicesList.length > 26) {
-    masterDoc.setFontSize(7);
-    masterDoc.setTextColor(100, 116, 139);
-    masterDoc.text(`... and ${invoicesList.length - 26} more invoices included in sequential pages below`, 14, tableY + 4);
-  }
-
-  // Footer for summary page
+  // Footer for last register page
   masterDoc.setFontSize(7);
   masterDoc.setTextColor(148, 163, 184);
-  masterDoc.text(`Page 1 of ${invoicesList.length + 1} • EToSM Billing Software • Official Monthly Tax Invoices Archive`, 11, 287);
+  masterDoc.text(`EToSM Billing Software • Official Monthly Tax Invoices Archive (${invoicesList.length} Invoices)`, 11, 287);
 
   // Page 2..N: Sequential individual invoice pages
   for (let i = 0; i < invoicesList.length; i++) {

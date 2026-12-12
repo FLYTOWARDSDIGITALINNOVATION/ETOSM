@@ -78,6 +78,8 @@ const PaidInvoicesPage = () => {
 
   // Search & Filters
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 80;
   const [paymentModeFilter, setPaymentModeFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("all"); // "all", "today", "this_week", "this_month", "custom"
   const [startDate, setStartDate] = useState("");
@@ -201,6 +203,16 @@ const PaidInvoicesPage = () => {
         (inv.items && inv.items.some((i) => i.name && i.name.toLowerCase().includes(q)))
     );
   }, [invoices, searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, paymentModeFilter, dateFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredInvoices.length / ITEMS_PER_PAGE));
+  const paginatedInvoices = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredInvoices.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredInvoices, currentPage]);
 
   // Navigate to Create Invoice page pre-filled with this invoice for full editing
   const handleOpenEdit = (inv) => {
@@ -653,7 +665,7 @@ const PaidInvoicesPage = () => {
             )}
           </div>
         ) : (() => {
-          const formattedRows = filteredInvoices.map((inv) => {
+          const formattedRows = paginatedInvoices.map((inv) => {
             const grandTotal = Number(inv.grandTotal || 0);
             const taxable = Number(inv.taxableSubtotal || inv.taxableAmount || 0);
             const itemsCount = inv.items ? inv.items.length : 1;
@@ -675,6 +687,7 @@ const PaidInvoicesPage = () => {
                   <table className="pi-table">
                     <thead>
                       <tr>
+                        <th style={{ width: "56px" }}>S.No</th>
                         <th>Invoice #</th>
                         <th>Date</th>
                         <th>Customer</th>
@@ -687,8 +700,11 @@ const PaidInvoicesPage = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {formattedRows.map(({ inv, grandTotal, taxable, itemsCount, firstItem, dateDisplay, timeDisplay, docStatusLabel }) => (
+                      {formattedRows.map(({ inv, grandTotal, taxable, itemsCount, firstItem, dateDisplay, timeDisplay, docStatusLabel }, idx) => (
                         <tr key={inv._id || inv.invoiceNumber}>
+                          <td style={{ fontWeight: 600, color: "#64748b" }}>
+                            {(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                          </td>
                           <td>
                             <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
                               <div
@@ -793,6 +809,50 @@ const PaidInvoicesPage = () => {
                     </tbody>
                   </table>
                 </div>
+                {totalPages > 1 && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderTop: "1px solid #e2e8f0", background: "#f8fafc", fontSize: "13px" }}>
+                    <span style={{ color: "#64748b" }}>
+                      Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredInvoices.length)} of {filteredInvoices.length} invoices
+                    </span>
+                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        disabled={currentPage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        style={{
+                          padding: "6px 14px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          background: currentPage <= 1 ? "#f1f5f9" : "#ffffff",
+                          color: currentPage <= 1 ? "#94a3b8" : "#0f172a",
+                          fontWeight: 600,
+                          fontSize: "13px",
+                          cursor: currentPage <= 1 ? "not-allowed" : "pointer"
+                        }}
+                      >
+                        Previous
+                      </button>
+                      <span style={{ fontWeight: 600, color: "#334155" }}>Page {currentPage} of {totalPages}</span>
+                      <button
+                        type="button"
+                        disabled={currentPage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        style={{
+                          padding: "6px 14px",
+                          borderRadius: "6px",
+                          border: "1px solid #cbd5e1",
+                          background: currentPage >= totalPages ? "#f1f5f9" : "#ffffff",
+                          color: currentPage >= totalPages ? "#94a3b8" : "#0f172a",
+                          fontWeight: 600,
+                          fontSize: "13px",
+                          cursor: currentPage >= totalPages ? "not-allowed" : "pointer"
+                        }}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           }

@@ -105,10 +105,10 @@ const QuotationManagementPage = () => {
   const [converting, setConverting] = useState(false);
 
   const handleOpenConvertModal = (q) => {
-    setConvertModalQuotation(q);
-    setConvertPaymentStatus("Pending");
-    setConvertAmountPaid("");
-    setConvertPaymentTerms(q?.paymentTerms || "Net 15");
+    const createInvoicePath = window.location.pathname.includes("/admintest")
+      ? "/admintest/create-invoice"
+      : "/admin/create-invoice";
+    navigate(createInvoicePath, { state: { quotation: q } });
   };
 
   // Toast

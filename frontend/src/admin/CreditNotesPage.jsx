@@ -66,6 +66,8 @@ const CreditNotesPage = () => {
     refundedCount: 0
   });
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 80;
   const [statusFilter, setStatusFilter] = useState("all");
 
   // Available Invoices & Customers for Auto-fill (BUG-010: Searchable Invoice Selection)
@@ -672,6 +674,16 @@ const CreditNotesPage = () => {
     });
   }, [creditNotes, statusFilter, searchTerm]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCreditNotes.length / ITEMS_PER_PAGE));
+  const paginatedCreditNotes = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredCreditNotes.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredCreditNotes, currentPage]);
+
   // BUG-010: Searchable Invoice Selection for Credit Notes
   const filteredAvailableInvoices = useMemo(() => {
     if (!invoiceSearchFilter.trim()) return availableInvoices;
@@ -925,7 +937,7 @@ const CreditNotesPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCreditNotes.map((cn) => (
+                  {paginatedCreditNotes.map((cn) => (
                     <tr key={cn._id}>
                       <td style={{ whiteSpace: "nowrap" }}>
                         <strong className="cn-number-bold">
@@ -1026,6 +1038,22 @@ const CreditNotesPage = () => {
                   ))}
                 </tbody>
               </table>
+              {totalPages > 1 && (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderTop: "1px solid #e2e8f0", background: "#f8fafc", fontSize: "13px" }}>
+                  <span style={{ color: "#64748b" }}>
+                    Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredCreditNotes.length)} of {filteredCreditNotes.length} credit notes
+                  </span>
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <button type="button" className="btn-secondary" disabled={currentPage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
+                      Previous
+                    </button>
+                    <span style={{ fontWeight: 600 }}>Page {currentPage} of {totalPages}</span>
+                    <button type="button" className="btn-secondary" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -434,7 +434,7 @@ const PRODUCT_SLUG_REWRITES = {
   "3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics": "3.7v-2600mah-lithium-ion-rechargeable-battery",
   "lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions": "12v-15ah-lfp-battery-pack-power-solutions",
   "6v-rechargeable-battery-for-reliable-backup-portable-power": "6v-6000mah-rechargeable-battery",
-  "12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power": "12.8v-15mah-lfp-battery-pack-backup-power",
+  "12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power": "12.8v-15ah-lfp-battery-pack-backup-power",
   "rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications": "7.4v-2600mah-rechargeable-lithium-battery",
   "32700-lifepo4-battery-3-2v-6000mah": "3.2v-6.0-lifepo4-battery",
   "4s-2a-lithium-battery-active-balancer": "4s-2a-active-balancer-lifepo4",
@@ -2320,7 +2320,12 @@ async function generateNextDocumentNumber({
 
   let candidateNumber = `${prefix}-${String(effectiveSeq).padStart(4, "0")}`;
 
-  while (await model.exists({ [numberField]: candidateNumber })) {
+  const existsFilter = (cand) =>
+    model === Invoice
+      ? { [numberField]: cand, documentStatus: { $ne: "Cancelled" }, paymentStatus: { $ne: "Cancelled" } }
+      : { [numberField]: cand };
+
+  while (await model.exists(existsFilter(candidateNumber))) {
     effectiveSeq++;
     candidateNumber = `${prefix}-${String(effectiveSeq).padStart(4, "0")}`;
   }
@@ -3663,21 +3668,20 @@ app.post("/admin/invoices", verifyAdmin, async (req, res) => {
       return res.status(400).json({ message: "Customer name and at least one item are required" });
     }
 
-    // Auto-generate invoice number using sequence generator
+    // Peek next invoice number without incrementing until all validations pass
     let invNum = (invoiceNumber || "").trim();
+    const currentNext = await getNextInvoiceNumber(false);
     if (!invNum) {
-      const seqData = await getNextInvoiceNumber(true);
-      invNum = seqData.nextNumber;
-    } else {
-      const currentNext = await getNextInvoiceNumber(false);
-      if (invNum === currentNext.nextNumber) {
-        await getNextInvoiceNumber(true);
-      }
+      invNum = currentNext.nextNumber;
     }
 
-    // BUG-019: Duplicate invoice number enforcement
-    const invoiceNumExists = await Invoice.exists({ invoiceNumber: invNum });
-    if (invoiceNumExists) {
+    // BUG-019: Duplicate invoice number enforcement (allow reusing Cancelled invoice numbers)
+    const existingByInvNum = await Invoice.findOne({ invoiceNumber: invNum }).lean();
+    const isCancelledReuse = Boolean(
+      existingByInvNum &&
+      (existingByInvNum.documentStatus === "Cancelled" || existingByInvNum.paymentStatus === "Cancelled")
+    );
+    if (existingByInvNum && !isCancelledReuse) {
       return res.status(400).json({ message: `Invoice number ${invNum} already exists. Please choose a unique invoice number.` });
     }
 
@@ -3701,6 +3705,27 @@ app.post("/admin/invoices", verifyAdmin, async (req, res) => {
           }))
         });
       }
+    }
+
+    // Prevent converting/saving the same Quotation into multiple active Invoices
+    const cleanQuotationId = (req.body.quotationId || "").trim();
+    if (cleanQuotationId) {
+      const existingWithQuotation = await Invoice.findOne({
+        quotationId: cleanQuotationId,
+        documentStatus: { $ne: "Cancelled" },
+        paymentStatus: { $ne: "Cancelled" }
+      }).lean();
+
+      if (existingWithQuotation && (!isCancelledReuse || String(existingWithQuotation._id) !== String(existingByInvNum._id))) {
+        return res.status(400).json({
+          message: `Quotation ${req.body.quotationReference || cleanQuotationId} has already been converted to Invoice ${existingWithQuotation.invoiceNumber}.`
+        });
+      }
+    }
+
+    // Advance sequence only after all validations pass
+    if (!invoiceNumber || !invoiceNumber.trim() || invNum === currentNext.nextNumber) {
+      await getNextInvoiceNumber(true);
     }
 
     // Optional stock deduction
@@ -3764,7 +3789,7 @@ app.post("/admin/invoices", verifyAdmin, async (req, res) => {
     const finalInterState = isInterStateSupply(finalPos);
 
     const settingsBank = await getSettingsBankDetails();
-    const newInvoice = await Invoice.create({
+    const invoicePayload = {
       ...req.body,
       bankDetails: req.body.bankDetails || settingsBank,
       invoiceNumber: invNum,
@@ -3780,8 +3805,42 @@ app.post("/admin/invoices", verifyAdmin, async (req, res) => {
       paymentStatus: initialStatus,
       amountPaid: initialPaid,
       balanceAmount: initialBalance,
-      paymentHistory: initialHistory
-    });
+      paymentHistory: initialHistory,
+      isCancelled: false,
+      cancelledAt: null,
+      cancellationReason: ""
+    };
+
+    const newInvoice = isCancelledReuse
+      ? await Invoice.findByIdAndUpdate(existingByInvNum._id, invoicePayload, { new: true })
+      : await Invoice.create(invoicePayload);
+
+    // Sync linked Quotation (status + any edited details) when converted from Quotation Management
+    if (req.body.quotationId && mongoose.Types.ObjectId.isValid(req.body.quotationId)) {
+      await Quotation.findByIdAndUpdate(req.body.quotationId, {
+        $set: {
+          status: "Converted to Invoice",
+          convertedInvoiceId: newInvoice._id,
+          convertedInvoiceNumber: newInvoice.invoiceNumber,
+          convertedAt: new Date(),
+          customerName: newInvoice.customerName,
+          customerEmail: newInvoice.customerEmail,
+          customerPhone: newInvoice.customerPhone,
+          customerCompany: newInvoice.customerCompany,
+          customerAddress: newInvoice.customerAddress,
+          customerGstin: newInvoice.customerGstin,
+          placeOfSupply: newInvoice.placeOfSupply,
+          items: newInvoice.items,
+          grossSubtotal: newInvoice.grossSubtotal,
+          totalDiscount: newInvoice.totalDiscount,
+          taxableSubtotal: newInvoice.taxableSubtotal,
+          totalTax: newInvoice.totalTax,
+          shippingCharges: newInvoice.shippingCharges,
+          roundOff: newInvoice.roundOff,
+          grandTotal: newInvoice.grandTotal
+        }
+      });
+    }
 
     res.status(201).json(newInvoice);
   } catch (err) {
@@ -4300,6 +4359,20 @@ app.post("/admin/invoices/:id/cancel", verifyAdmin, async (req, res) => {
     });
 
     await invoice.save();
+
+    // Roll back invoiceSequence if the cancelled invoice's number is lower than current sequence
+    // so the next invoice continues from the cancelled number.
+    const seqMatch = String(invoice.invoiceNumber || "").match(/-(\d+)$/);
+    if (seqMatch && seqMatch[1]) {
+      const cancelledSeq = parseInt(seqMatch[1], 10);
+      if (!isNaN(cancelledSeq) && cancelledSeq >= 1) {
+        const settings = await Settings.findOne();
+        if (settings && (parseInt(settings.invoiceSequence, 10) || 1) > cancelledSeq) {
+          await Settings.findOneAndUpdate({}, { $set: { invoiceSequence: cancelledSeq } });
+        }
+      }
+    }
+
     res.json({
       message: `Invoice ${invoice.invoiceNumber} has been safely cancelled while preserving the statutory record.`,
       invoice
@@ -4379,6 +4452,20 @@ app.post("/admin/invoices/:id/revise", verifyAdmin, async (req, res) => {
     });
 
     await invoice.save();
+
+    // Roll back invoiceSequence if the cancelled invoice's number is lower than current sequence
+    // so the next invoice continues from the cancelled number.
+    const seqMatch = String(invoice.invoiceNumber || "").match(/-(\d+)$/);
+    if (seqMatch && seqMatch[1]) {
+      const cancelledSeq = parseInt(seqMatch[1], 10);
+      if (!isNaN(cancelledSeq) && cancelledSeq >= 1) {
+        const settings = await Settings.findOne();
+        if (settings && (parseInt(settings.invoiceSequence, 10) || 1) > cancelledSeq) {
+          await Settings.findOneAndUpdate({}, { $set: { invoiceSequence: cancelledSeq } });
+        }
+      }
+    }
+
     res.json({
       message: `Invoice ${invoice.invoiceNumber} revised successfully (Revision #${invoice.revisionCount}). Invoice number preserved.`,
       invoice
@@ -4623,6 +4710,20 @@ app.post("/admin/invoices/:id/record-payment", verifyAdmin, async (req, res) => 
     }
 
     await invoice.save();
+
+    // Roll back invoiceSequence if the cancelled invoice's number is lower than current sequence
+    // so the next invoice continues from the cancelled number.
+    const seqMatch = String(invoice.invoiceNumber || "").match(/-(\d+)$/);
+    if (seqMatch && seqMatch[1]) {
+      const cancelledSeq = parseInt(seqMatch[1], 10);
+      if (!isNaN(cancelledSeq) && cancelledSeq >= 1) {
+        const settings = await Settings.findOne();
+        if (settings && (parseInt(settings.invoiceSequence, 10) || 1) > cancelledSeq) {
+          await Settings.findOneAndUpdate({}, { $set: { invoiceSequence: cancelledSeq } });
+        }
+      }
+    }
+
     res.json({ message: "Payment updated successfully", invoice });
   } catch (err) {
     console.error("Failed to record payment:", err);

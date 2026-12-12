@@ -12,7 +12,7 @@ export const PRODUCT_SLUG_REWRITES = {
   "6v-rechargeable-battery-for-reliable-backup-portable-power":
     "6v-6000mah-rechargeable-battery",
   "12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power":
-    "12.8v-15mah-lfp-battery-pack-backup-power",
+    "12.8v-15ah-lfp-battery-pack-backup-power",
   "rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications":
     "7.4v-2600mah-rechargeable-lithium-battery",
   "32700-lifepo4-battery-3-2v-6000mah": "3.2v-6.0-lifepo4-battery",

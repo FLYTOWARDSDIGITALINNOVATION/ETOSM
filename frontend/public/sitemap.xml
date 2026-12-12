@@ -50,13 +50,25 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/category/electronics-components-products</loc>
-    <lastmod>2026-09-03</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <loc>https://etosmtechnology.in/category/battery-packs/lithium-ion-battery</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/category/bms-products</loc>
+    <loc>https://etosmtechnology.in/category/battery-packs/lifepo4-battery</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/category/battery-packs/battery-accessories</loc>
+    <lastmod>2026-12-10</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/category/electronics-components-products</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -86,55 +98,109 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/12v-lithium-ion-battery-reliable-rechargeable-power-for-ups-solar-cctv</loc>
+    <loc>https://etosmtechnology.in/product/12v-6ah-lfp-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/12v-6ah-battery-reliable-lifepo4-power-for-solar-backup-applications</loc>
+    <loc>https://etosmtechnology.in/product/12v-6ah-lifepo4-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/rechargeable-battery-3-7v-reliable-power-for-diy-electronics-portable-devices</loc>
+    <loc>https://etosmtechnology.in/product/3.7v-2600mah-rechargeable-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics</loc>
+    <loc>https://etosmtechnology.in/product/3.7v-2600mah-lithium-ion-rechargeable-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions</loc>
+    <loc>https://etosmtechnology.in/product/12v-15ah-lfp-battery-pack-power-solutions</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/6v-rechargeable-battery-for-reliable-backup-portable-power</loc>
+    <loc>https://etosmtechnology.in/product/6v-6000mah-rechargeable-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power</loc>
+    <loc>https://etosmtechnology.in/product/12.8v-15ah-lfp-battery-pack-backup-power</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/etosm-7-4v-2600mah-li-ion-rechargeable-battery-pack-with-bms-protection-jst-ph-2-54-2p-2s-li-ion-battery-toys-lighting-bluetooth-rc-helicopter-car-truck-rc-boats-and-iot-projects-jst-2-54</loc>
+    <loc>https://etosmtechnology.in/product/7.4v-2600mah-rechargeable-lithium-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://etosmtechnology.in/product/etosm-7-4v-2600mah-li-ion-rechargeable-battery-pack-with-bms-protection-jst-ph-2-0-2p-2s-li-ion-battery-toys-lighting-bluetooth-rc-helicopter-car-truck-rc-boats-and-iot-projects</loc>
+    <loc>https://etosmtechnology.in/product/3.2v-6.0-lifepo4-battery</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/4s-2a-active-balancer-lifepo4</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/3.7v-5200mah-lithium-ion-battery-pack</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/12.8v-18ah-lithium-battery-pack</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/12v-100ah-deep-cycle-lithium-battery</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/33140-cell-holder-lithium-battery</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/32650-cell-holder-lithium-battery</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/18650-battery-holder</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/3.7v-1200mah-lithium-ion-rechargeable-battery</loc>
+    <lastmod>2026-09-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://etosmtechnology.in/product/3-2v-6000mah-lifepo4-rechargeable-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -159,24 +225,6 @@
   </url>
   <url>
     <loc>https://etosmtechnology.in/product/p90nf03l-n-channel-power-mosfet-stmicroelectronics</loc>
-    <lastmod>2026-09-03</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://etosmtechnology.in/product/etosm-3-7v-5200mah-lithium-ion-rechargeable-battery-inbuilt-bms-protection-2a-fast-charging-2-pin-jst-xh-2-0mm-connector-for-rc-toys-led-lights-bluetooth-speakers-portable-devices</loc>
-    <lastmod>2026-09-03</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://etosmtechnology.in/product/12-8v-18ah-lfp-battery</loc>
-    <lastmod>2026-09-03</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://etosmtechnology.in/product/12v-100ah-lfp-battery-with-smart-bms</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -273,12 +321,6 @@
   </url>
   <url>
     <loc>https://etosmtechnology.in/product/1n4007-diode-1a-1000v-general-purpose-silicon-diode</loc>
-    <lastmod>2026-09-03</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://etosmtechnology.in/product/1s-2a-nmc-bms-protection-board-with-nickel-strip-3-7v-lithium-ion-battery</loc>
     <lastmod>2026-09-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

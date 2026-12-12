@@ -19,7 +19,7 @@ const EMPTY_FORM = {
   title: "",
   sku: "",
   hsn: "8507",
-  category: "General",
+  category: "",
   unit: "Units",
   sellingPrice: "",
   gstPercent: 18,
@@ -36,6 +36,7 @@ const OfflineProductsPage = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all"); // all | active | inactive
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [storeCategories, setStoreCategories] = useState([]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -50,7 +51,25 @@ const OfflineProductsPage = () => {
 
   useEffect(() => {
     fetchOfflineProducts();
+    fetchStoreCategories();
   }, []);
+
+  const fetchStoreCategories = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/categories`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setStoreCategories(
+          data
+            .map((c) => (typeof c === "string" ? c : c?.name || "").trim())
+            .filter(Boolean)
+        );
+      }
+    } catch (err) {
+      console.error("Fetch categories error:", err);
+    }
+  };
 
   const fetchOfflineProducts = async () => {
     try {
@@ -70,9 +89,12 @@ const OfflineProductsPage = () => {
   };
 
   const categories = useMemo(() => {
-    const set = new Set(products.map((p) => (p.category || "General").trim()).filter(Boolean));
+    const set = new Set([
+      ...storeCategories,
+      ...products.map((p) => (p.category || "").trim()).filter(Boolean)
+    ]);
     return Array.from(set).sort();
-  }, [products]);
+  }, [products, storeCategories]);
 
   const stats = useMemo(() => {
     const total = products.length;
@@ -437,13 +459,18 @@ const OfflineProductsPage = () => {
 
                   <div className="op-field">
                     <label>Category *</label>
-                    <input
-                      type="text"
+                    <select
                       value={formData.category}
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                      placeholder="e.g. Battery Packs"
                       required
-                    />
+                    >
+                      <option value="">-- Select Category --</option>
+                      {categories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="op-field">

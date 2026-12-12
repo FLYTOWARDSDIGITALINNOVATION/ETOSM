@@ -565,15 +565,22 @@ const BillingReportsPage = () => {
 
     const rows = [headers.join(",")];
     list.forEach((item) => {
+      const title = item.productTitle || item.name || "Product Item";
+      const invQty = item.quantityInvoiced ?? item.invoicedQuantity ?? 0;
+      const credQty = item.quantityCredited ?? item.creditedQuantity ?? 0;
+      const netQty = item.netUnitsSold ?? item.netQuantity ?? 0;
+      const invTaxable = Number(item.grossInvoicedAmount ?? item.taxableSales ?? 0);
+      const credVal = Number(item.creditedAmount ?? item.creditedValue ?? 0);
+      const netRev = Number(item.netTaxableSales ?? item.netSales ?? 0);
       rows.push([
-        `"${(item.sku || "N/A").replace(/"/g, '""')}"`,
-        `"${(item.name || "").replace(/"/g, '""')}"`,
-        item.invoicedQuantity || 0,
-        item.creditedQuantity || 0,
-        item.netQuantity || 0,
-        Number(item.taxableSales || 0).toFixed(2),
-        Number(item.creditedValue || 0).toFixed(2),
-        Number(item.netSales || 0).toFixed(2)
+        `"${String(item.sku || "N/A").replace(/"/g, '""')}"`,
+        `"${String(title).replace(/"/g, '""')}"`,
+        invQty,
+        credQty,
+        netQty,
+        invTaxable.toFixed(2),
+        credVal.toFixed(2),
+        netRev.toFixed(2)
       ].join(","));
     });
 
@@ -1328,6 +1335,7 @@ const BillingReportsPage = () => {
                     <table className="report-data-table">
                       <thead>
                         <tr>
+                          <th style={{ width: "52px" }}>S.NO</th>
                           <th>INVOICE # & DATE</th>
                           <th>ORDER # / CHANNEL</th>
                           <th>CUSTOMER & GSTIN</th>
@@ -1355,6 +1363,7 @@ const BillingReportsPage = () => {
                             : (inv.linkedCreditNoteNumbers || "");
                           return (
                             <tr key={inv._id || idx}>
+                              <td style={{ fontWeight: 600, color: "#64748b" }}>{idx + 1}</td>
                               <td>
                                 <strong>{inv.invoiceNumber}</strong>
                                 <div style={{ fontSize: "11px", color: "#64748b" }}>
@@ -1456,7 +1465,7 @@ const BillingReportsPage = () => {
                   const filtered = rawList.filter((item) => {
                     if (!skuSearchTerm.trim()) return true;
                     const q = skuSearchTerm.toLowerCase();
-                    return (item.sku || "").toLowerCase().includes(q) || (item.name || "").toLowerCase().includes(q);
+                    return (item.sku || "").toLowerCase().includes(q) || (item.productTitle || item.name || "").toLowerCase().includes(q);
                   });
 
                   if (filtered.length === 0) {
@@ -1474,6 +1483,7 @@ const BillingReportsPage = () => {
                       <table className="report-data-table">
                         <thead>
                           <tr>
+                            <th style={{ width: "52px" }}>S.NO</th>
                             <th>SKU</th>
                             <th>PRODUCT TITLE</th>
                             <th style={{ textAlign: "center" }}>INVOICED UNITS</th>
@@ -1485,36 +1495,46 @@ const BillingReportsPage = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {filtered.map((item, idx) => (
+                          {filtered.map((item, idx) => {
+                            const title = item.productTitle || item.name || "Product Item";
+                            const invQty = item.quantityInvoiced ?? item.invoicedQuantity ?? 0;
+                            const credQty = item.quantityCredited ?? item.creditedQuantity ?? 0;
+                            const netQty = item.netUnitsSold ?? item.netQuantity ?? 0;
+                            const invTaxable = Number(item.grossInvoicedAmount ?? item.taxableSales ?? 0);
+                            const credVal = Number(item.creditedAmount ?? item.creditedValue ?? 0);
+                            const netRev = Number(item.netTaxableSales ?? item.netSales ?? 0);
+                            return (
                             <tr key={item.sku || idx}>
+                              <td style={{ fontWeight: 600, color: "#64748b" }}>{idx + 1}</td>
                               <td>
                                 <span style={{ fontFamily: "monospace", fontWeight: "700", color: "#0f172a", background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
                                   {item.sku || "N/A"}
                                 </span>
                               </td>
                               <td>
-                                <strong>{item.name}</strong>
+                                <strong>{title}</strong>
                               </td>
                               <td style={{ textAlign: "center", color: "#475569" }}>
-                                {item.invoicedQuantity || 0}
+                                {invQty}
                               </td>
-                              <td style={{ textAlign: "center", color: item.creditedQuantity > 0 ? "#dc2626" : "#64748b" }}>
-                                {item.creditedQuantity > 0 ? `-${item.creditedQuantity}` : "0"}
+                              <td style={{ textAlign: "center", color: credQty > 0 ? "#dc2626" : "#64748b" }}>
+                                {credQty > 0 ? `-${credQty}` : "0"}
                               </td>
                               <td style={{ textAlign: "center", fontWeight: "800", color: "#059669" }}>
-                                {item.netQuantity || 0}
+                                {netQty}
                               </td>
                               <td style={{ textAlign: "right" }}>
-                                ₹{Number(item.taxableSales || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                ₹{invTaxable.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                               </td>
-                              <td style={{ textAlign: "right", color: item.creditedValue > 0 ? "#dc2626" : "#64748b" }}>
-                                {item.creditedValue > 0 ? `-₹${Number(item.creditedValue).toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : "₹0.00"}
+                              <td style={{ textAlign: "right", color: credVal > 0 ? "#dc2626" : "#64748b" }}>
+                                {credVal > 0 ? `-₹${credVal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : "₹0.00"}
                               </td>
                               <td style={{ textAlign: "right", fontWeight: "800", color: "#0f172a" }}>
-                                ₹{Number(item.netSales || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                ₹{netRev.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -1671,6 +1691,7 @@ const BillingReportsPage = () => {
                     <table className="reports-table">
                       <thead>
                         <tr>
+                          <th style={{ width: "52px" }}>S.NO</th>
                           <th>DATE</th>
                           <th style={{ textAlign: "center" }}>INVOICES</th>
                           <th style={{ textAlign: "right" }}>GROSS SALES</th>
@@ -1688,6 +1709,7 @@ const BillingReportsPage = () => {
 
                           return (
                             <tr key={i} className="datewise-row">
+                              <td style={{ fontWeight: 600, color: "#64748b" }}>{i + 1}</td>
                               <td>
                                 <strong className="date-strong">{d.displayDate}</strong>
                                 <span className="date-sub">{d.date}</span>
@@ -1781,6 +1803,7 @@ const BillingReportsPage = () => {
                     <table className="reports-table">
                       <thead>
                         <tr>
+                          <th style={{ width: "52px" }}>S.NO</th>
                           <th>PAYMENT DATE</th>
                           <th>INVOICE NUMBER</th>
                           <th>CUSTOMER / ENTITY</th>
@@ -1794,6 +1817,7 @@ const BillingReportsPage = () => {
                       <tbody>
                         {filteredTransactions.map((t, i) => (
                           <tr key={i}>
+                            <td style={{ fontWeight: 600, color: "#64748b" }}>{i + 1}</td>
                             <td>
                               <div className="cell-date">
                                 <strong>
@@ -1889,6 +1913,7 @@ const BillingReportsPage = () => {
                     <table className="reports-table">
                       <thead>
                         <tr>
+                          <th style={{ width: "52px" }}>S.NO</th>
                           <th>CUSTOMER / COMPANY</th>
                           <th>CONTACT</th>
                           <th style={{ textAlign: "center" }}>INVOICES</th>
@@ -1905,6 +1930,7 @@ const BillingReportsPage = () => {
 
                           return (
                             <tr key={i}>
+                              <td style={{ fontWeight: 600, color: "#64748b" }}>{i + 1}</td>
                               <td>
                                 <div className="cust-block">
                                   <strong>{c.name}</strong>
