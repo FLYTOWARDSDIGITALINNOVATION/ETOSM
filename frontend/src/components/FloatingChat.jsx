@@ -8,7 +8,7 @@ const FloatingChat = () => {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
 
-  if (location.pathname.startsWith("/admin")) {
+  if (location.pathname.startsWith("/admin") || location.pathname.startsWith("/checkout")) {
     return null;
   }
   const [messages, setMessages] = useState([]);
