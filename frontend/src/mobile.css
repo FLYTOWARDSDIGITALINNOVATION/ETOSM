@@ -221,6 +221,38 @@
     align-self: flex-end !important;
     margin-top: 4px !important;
   }
+
+  .bestsellers-arrow-btn {
+    display: none !important;
+  }
+
+  .bestsellers-carousel-track {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    overflow-x: visible !important;
+    padding: 0 !important;
+  }
+
+  .bestsellers-carousel-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    flex: unset !important;
+  }
+
+  .bestsellers-carousel-card .add-to-cart-btn,
+  .bestsellers-carousel-card button:not(.wishlist-btn) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    width: 100% !important;
+    white-space: nowrap !important;
+    font-size: 12px !important;
+    padding: 8px 6px !important;
+    text-align: center !important;
+  }
 }
 
 /* ── HOME PAGE ───────────────────────────────────────────── */
