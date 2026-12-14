@@ -933,6 +933,13 @@
   border-color: #e3000f;
 }
 
+.pillar-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
 .pillar-icon-wrap {
   width: 46px;
   height: 46px;
@@ -942,14 +949,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 18px;
+  flex-shrink: 0;
 }
 
 .pillar-card h3 {
   font-size: 1.12rem;
   font-weight: 700;
   color: #0f172a;
-  margin: 0 0 10px 0;
+  margin: 0;
   line-height: 1.3;
 }
 
@@ -1590,11 +1597,48 @@
 }
 
 @media (max-width: 680px) {
+  .motion-review-section {
+    padding: 32px 0 16px;
+  }
+  .final-cta-section {
+    padding: 16px 0 32px !important;
+    margin-top: 0;
+  }
+  .reviews-carousel-dots {
+    margin-top: 12px;
+    margin-bottom: 0;
+  }
   .reviews-cards-grid {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: 10px;
   }
   .customer-review-card {
-    padding: 26px 20px 20px;
+    padding: 12px 12px 10px;
+    border-radius: 10px;
+  }
+  .review-quote-icon {
+    margin-bottom: 6px;
+  }
+  .review-quote-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+  .review-card-body {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    margin-bottom: 10px;
+  }
+  .review-card-bottom {
+    padding-top: 8px;
+  }
+  .review-avatar {
+    width: 30px;
+    height: 30px;
+  }
+  .review-author-name {
+    font-size: 0.82rem;
+  }
+  .review-author-role {
+    font-size: 0.7rem;
   }
 }

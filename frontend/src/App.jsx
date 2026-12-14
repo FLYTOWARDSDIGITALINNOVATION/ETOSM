@@ -84,6 +84,7 @@ function App() {
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/order-success" element={<OrderSuccess />} />
             <Route path="/product/:id" element={<ProductDetailPage />} />
+            <Route path="/shop/4s-2a-active-balancer-91" element={<Navigate to="/product/4s-2a-active-balancer-lifepo4" replace />} />
             <Route path="/category/bms-products" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/bms" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/:category" element={<CategoryProducts />} />

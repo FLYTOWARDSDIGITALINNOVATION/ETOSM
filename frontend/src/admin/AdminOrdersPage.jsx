@@ -120,20 +120,26 @@ const AdminOrdersPage = () => {
                 />
               </div>
               <div className="filter-date-group">
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  className="filter-date-input"
-                  title="From Date"
-                />
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  className="filter-date-input"
-                  title="To Date"
-                />
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1 }}>
+                  <label style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>From Date</label>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="filter-date-input"
+                    title="From Date"
+                  />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1 }}>
+                  <label style={{ fontSize: "11px", fontWeight: 600, color: "#64748b" }}>To Date</label>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="filter-date-input"
+                    title="To Date"
+                  />
+                </div>
                 <button className="filter-btn" onClick={fetchOrders}>
                   Filter
                 </button>

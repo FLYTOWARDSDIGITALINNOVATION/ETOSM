@@ -65,6 +65,8 @@ const defaultFeaturedReviews = [
 export default function Home() {
   const [allProducts, setAllProducts] = useState(() => cacheGet("home_all_products") || []);
   const [bestsellers, setBestsellers] = useState(() => cacheGet("home_bestsellers") || []);
+  const [bestsellersPage, setBestsellersPage] = useState(1);
+  const BESTSELLERS_PER_PAGE = 6;
   const [googleReviews, setGoogleReviews] = useState(defaultFeaturedReviews);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -375,11 +377,13 @@ export default function Home() {
                   <h3>No products found</h3>
                 </div>
               ) : (
-                bestsellersList.map((product) => (
-                  <div className="bestsellers-carousel-card" key={product._id}>
-                    <ProductCard product={product} />
-                  </div>
-                ))
+                bestsellersList
+                  .slice((bestsellersPage - 1) * BESTSELLERS_PER_PAGE, bestsellersPage * BESTSELLERS_PER_PAGE)
+                  .map((product) => (
+                    <div className="bestsellers-carousel-card" key={product._id}>
+                      <ProductCard product={product} />
+                    </div>
+                  ))
               )}
             </div>
 
@@ -391,6 +395,65 @@ export default function Home() {
               <ChevronRight size={22} />
             </button>
           </div>
+
+          {!loading && bestsellersList.length > BESTSELLERS_PER_PAGE && (
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "12px", paddingTop: "20px" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setBestsellersPage((p) => Math.max(1, p - 1));
+                  document.getElementById("shop-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                disabled={bestsellersPage === 1}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "8px",
+                  border: "1px solid #e2e8f0",
+                  background: bestsellersPage === 1 ? "#f1f5f9" : "#ffffff",
+                  color: bestsellersPage === 1 ? "#94a3b8" : "#0f172a",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                  cursor: bestsellersPage === 1 ? "not-allowed" : "pointer",
+                }}
+              >
+                Prev
+              </button>
+              <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "#475569" }}>
+                Page {bestsellersPage} of {Math.ceil(bestsellersList.length / BESTSELLERS_PER_PAGE)}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBestsellersPage((p) =>
+                    Math.min(Math.ceil(bestsellersList.length / BESTSELLERS_PER_PAGE), p + 1)
+                  );
+                  document.getElementById("shop-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                disabled={bestsellersPage >= Math.ceil(bestsellersList.length / BESTSELLERS_PER_PAGE)}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: "8px",
+                  border: "1px solid #e2e8f0",
+                  background:
+                    bestsellersPage >= Math.ceil(bestsellersList.length / BESTSELLERS_PER_PAGE)
+                      ? "#f1f5f9"
+                      : "#ffffff",
+                  color:
+                    bestsellersPage >= Math.ceil(bestsellersList.length / BESTSELLERS_PER_PAGE)
+                      ? "#94a3b8"
+                      : "#0f172a",
+                  fontWeight: 600,
+                  fontSize: "0.85rem",
+                  cursor:
+                    bestsellersPage >= Math.ceil(bestsellersList.length / BESTSELLERS_PER_PAGE)
+                      ? "not-allowed"
+                      : "pointer",
+                }}
+              >
+                Next
+              </button>
+            </div>
+          )}
 
           {/* View All Products Catalog CTA */}
           {!loading && (
@@ -424,10 +487,12 @@ export default function Home() {
           {/* 4 Key Pillars Grid (H3 tags from PDF Page 3) */}
           <div className="why-choose-pillars-grid">
             <div className="pillar-card">
-              <div className="pillar-icon-wrap">
-                <Layers size={22} />
+              <div className="pillar-header">
+                <div className="pillar-icon-wrap">
+                  <Layers size={22} />
+                </div>
+                <h3>Wide Range of Products</h3>
               </div>
-              <h3>Wide Range of Products</h3>
               <p>
                 Explore battery packs, electronic components, amplifiers, battery management
                 systems and power solutions in one place.
@@ -435,10 +500,12 @@ export default function Home() {
             </div>
 
             <div className="pillar-card">
-              <div className="pillar-icon-wrap">
-                <FileText size={22} />
+              <div className="pillar-header">
+                <div className="pillar-icon-wrap">
+                  <FileText size={22} />
+                </div>
+                <h3>Clear Product Details</h3>
               </div>
-              <h3>Clear Product Details</h3>
               <p>
                 Check product features and specifications to understand what each product offers
                 before making a decision.
@@ -446,10 +513,12 @@ export default function Home() {
             </div>
 
             <div className="pillar-card">
-              <div className="pillar-icon-wrap">
-                <ShieldCheck size={22} />
+              <div className="pillar-header">
+                <div className="pillar-icon-wrap">
+                  <ShieldCheck size={22} />
+                </div>
+                <h3>Quality and Reliability</h3>
               </div>
-              <h3>Quality and Reliability</h3>
               <p>
                 We focus on product quality, performance and safety to help you choose components
                 for your applications, including projects that require power electronic components.
@@ -457,10 +526,12 @@ export default function Home() {
             </div>
 
             <div className="pillar-card">
-              <div className="pillar-icon-wrap">
-                <Headphones size={22} />
+              <div className="pillar-header">
+                <div className="pillar-icon-wrap">
+                  <Headphones size={22} />
+                </div>
+                <h3>Support for Your Needs</h3>
               </div>
-              <h3>Support for Your Needs</h3>
               <p>
                 Have questions about a product? Contact our team for help finding options that suit
                 your project or business requirements.
