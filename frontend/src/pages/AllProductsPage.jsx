@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { useLocation, Link } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useLocation, useSearchParams, Link } from "react-router-dom";
 import {
   Search,
   Box,
@@ -61,7 +61,17 @@ const AllProductsPage = () => {
   const [selectedSubcategory, setSelectedSubcategory] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortBy, setSortBy] = useState("default");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const currentPage = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+  const setCurrentPage = (page) => {
+    const next = new URLSearchParams(searchParams);
+    if (page <= 1) {
+      next.delete("page");
+    } else {
+      next.set("page", String(page));
+    }
+    setSearchParams(next);
+  };
   const location = useLocation();
 
   useEffect(() => {
@@ -243,9 +253,19 @@ const AllProductsPage = () => {
     return 0;
   });
 
-  // Reset to page 1 when filters/search/sort change
+  // Reset to page 1 only when filters/search/sort actually change (safe in React 18 StrictMode)
+  const prevFiltersRef = useRef({ selectedCategory, selectedSubcategory, searchTerm, sortBy });
   useEffect(() => {
-    setCurrentPage(1);
+    const prev = prevFiltersRef.current;
+    if (
+      prev.selectedCategory !== selectedCategory ||
+      prev.selectedSubcategory !== selectedSubcategory ||
+      prev.searchTerm !== searchTerm ||
+      prev.sortBy !== sortBy
+    ) {
+      prevFiltersRef.current = { selectedCategory, selectedSubcategory, searchTerm, sortBy };
+      setCurrentPage(1);
+    }
   }, [selectedCategory, selectedSubcategory, searchTerm, sortBy]);
 
   const totalProductsCount = sortedProducts.length;
