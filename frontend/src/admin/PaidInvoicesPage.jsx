@@ -63,6 +63,7 @@ function numberToWordsINR(num) {
 
 const PaidInvoicesPage = () => {
   const navigate = useNavigate();
+  const adminBase = window.location.pathname.startsWith("/admintest") ? "/admintest" : "/admin";
   const token = localStorage.getItem("token");
 
   // State (instant from cache so page renders without spinner)
@@ -216,10 +217,10 @@ const PaidInvoicesPage = () => {
 
   // Navigate to Create Invoice page pre-filled with this invoice for full editing
   const handleOpenEdit = (inv) => {
-    navigate("/admin/create-invoice", {
+    navigate(`${adminBase}/create-invoice`, {
       state: {
         editInvoice: inv,
-        returnTo: "/admin/paid-invoices"
+        returnTo: `${adminBase}/paid-invoices`
       }
     });
   };
@@ -408,7 +409,37 @@ const PaidInvoicesPage = () => {
   // Generate Vector PDF using generateEtosmInvoicePdf
   const handleDownloadPdf = async (inv) => {
     try {
-      const doc = await generateEtosmInvoicePdf(inv);
+      let invoiceForPdf = inv;
+      const items = Array.isArray(inv.items) ? inv.items : [];
+      const needsHsn = items.some((it) => !(it.hsnCode || it.hsn || it.hsnSac || "").trim());
+
+      if (needsHsn && items.length > 0) {
+        try {
+          const res = await fetch(`${API_BASE_URL}/products/all`);
+          if (res.ok) {
+            const products = await res.json();
+            if (Array.isArray(products)) {
+              const enrichedItems = items.map((it) => {
+                if ((it.hsnCode || it.hsn || it.hsnSac || "").trim()) return it;
+                const itemName = (it.name || it.description || it.title || "").trim().toLowerCase();
+                const match = products.find(
+                  (p) =>
+                    (it.productId && p._id === it.productId) ||
+                    (it.sku && p.sku && p.sku === it.sku) ||
+                    (itemName && (p.name || "").trim().toLowerCase() === itemName)
+                );
+                const hsnVal = match?.hsnCode || match?.hsn || "";
+                return hsnVal ? { ...it, hsnCode: hsnVal, hsn: hsnVal } : it;
+              });
+              invoiceForPdf = { ...inv, items: enrichedItems };
+            }
+          }
+        } catch (lookupErr) {
+          console.warn("Could not enrich missing HSN codes:", lookupErr);
+        }
+      }
+
+      const doc = await generateEtosmInvoicePdf(invoiceForPdf);
       const cleanNum = (inv.invoiceNumber || "Invoice").replace(/[/\\?%*:|"<>]/g, "-");
       doc.save(`Paid_Invoice_${cleanNum}.pdf`);
       showToast(`Invoice PDF downloaded for ${inv.invoiceNumber}`);
@@ -657,7 +688,7 @@ const PaidInvoicesPage = () => {
             ) : (
               <button
                 className="pi-btn pi-btn-primary"
-                onClick={() => navigate("/admin/create-invoice")}
+                onClick={() => navigate(`${adminBase}/create-invoice`)}
                 style={{ marginTop: "14px" }}
               >
                 <Plus size={15} /> Create a New Invoice

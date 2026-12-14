@@ -448,3 +448,86 @@
     justify-content: center;
   }
 }
+
+@media (max-width: 600px) {
+  .op-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .op-stat-card {
+    min-width: 0;
+    padding: 10px 12px;
+  }
+  .op-stat-label {
+    font-size: 11px;
+  }
+  .op-stat-value {
+    font-size: 18px;
+  }
+  .op-table-scroll {
+    overflow-x: visible;
+  }
+  .op-table {
+    display: block;
+    min-width: 0 !important;
+  }
+  .op-table thead {
+    display: none;
+  }
+  .op-table tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px;
+  }
+  .op-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 10px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .op-table tbody td {
+    display: block;
+    padding: 0 !important;
+    border: none !important;
+    width: 100%;
+    min-width: 0;
+    word-break: break-word;
+    text-align: left !important;
+  }
+  .op-table tbody td:last-child {
+    margin-top: auto;
+    padding-top: 6px !important;
+  }
+  .op-table tbody td:last-child > div,
+  .op-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    justify-content: flex-start !important;
+  }
+  .op-table tbody td:last-child button {
+    flex: 1 1 auto;
+    font-size: 11px !important;
+    padding: 5px 8px !important;
+    text-align: center;
+  }
+  .op-prod-cell {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+  }
+  .op-sku-badge {
+    font-size: 10px !important;
+    word-break: break-all;
+  }
+  .op-prod-name {
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+  }
+}

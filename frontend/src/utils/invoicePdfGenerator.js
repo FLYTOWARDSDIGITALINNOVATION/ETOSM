@@ -1,3 +1,4 @@
+import API_BASE_URL from "../apiConfig";
 import { jsPDF } from "jspdf";
 import { fetchLiveStoreSettings, formatDocumentNumberFromSettings, resolveBankDetails } from "./storeSettings";
 
@@ -157,6 +158,35 @@ function drawCurrencyAmount(doc, amount, rightX, y, fontSize = 8.5, color = [30,
  * @returns {Promise<jsPDF>} - Ready-to-save jsPDF document
  */
 export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, existingDoc = null) {
+  if (invoiceData && Array.isArray(invoiceData.items) && invoiceData.items.some((it) => !(it.hsnCode || it.hsn || it.hsnSac || "").trim())) {
+    try {
+      const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "/api";
+      const res = await fetch(`${baseUrl}/products/all`);
+      if (res.ok) {
+        const products = await res.json();
+        if (Array.isArray(products)) {
+          invoiceData = {
+            ...invoiceData,
+            items: invoiceData.items.map((it) => {
+              if ((it.hsnCode || it.hsn || it.hsnSac || "").trim()) return it;
+              const itemName = (it.name || it.description || it.title || "").trim().toLowerCase();
+              const match = products.find(
+                (p) =>
+                  (it.productId && p._id === it.productId) ||
+                  (it.sku && p.sku && p.sku === it.sku) ||
+                  (itemName && (p.name || "").trim().toLowerCase() === itemName)
+              );
+              const hsnVal = match?.hsnCode || match?.hsn || "";
+              return hsnVal ? { ...it, hsnCode: hsnVal, hsn: hsnVal } : it;
+            })
+          };
+        }
+      }
+    } catch (e) {
+      console.warn("Could not enrich missing HSN codes in PDF:", e);
+    }
+  }
+
   const doc = existingDoc || new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   const primaryRed = [197, 27, 36]; // EToSM Crimson Red #c51b24
@@ -484,7 +514,7 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     doc.setFont("Helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...darkSlate);
-    const descLines = doc.splitTextToSize(fullDesc, 76);
+    const descLines = doc.splitTextToSize(fullDesc, 62);
     const rowHeight = Math.max(8, descLines.length * 4.2 + 3);
 
     // Render multiline description

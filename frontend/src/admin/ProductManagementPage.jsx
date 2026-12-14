@@ -1,6 +1,6 @@
 import API_BASE_URL from '../apiConfig';
 import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   Package,
   Plus,
@@ -59,6 +59,8 @@ function numberToWordsINR(num) {
 
 const ProductManagementPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const adminBasePath = location.pathname.startsWith("/admintest") ? "/admintest" : "/admin";
   const token = localStorage.getItem("token");
 
   // Main state (instant from cache/localStorage so page renders without spinner)
@@ -822,7 +824,7 @@ const ProductManagementPage = () => {
 
               <button
                 className="pm-btn pm-btn-primary"
-                onClick={() => navigate("/admin/add-product")}
+                onClick={() => navigate(`${adminBasePath}/add-product`)}
               >
                 <Plus size={16} /> Add Product
               </button>
@@ -1176,7 +1178,7 @@ const ProductManagementPage = () => {
                     </button>
                     <button
                       className="btn-edit"
-                      onClick={() => navigate(`/admin/edit-product/${p._id}`)}
+                      onClick={() => navigate(`${adminBasePath}/edit-product/${p._id}`)}
                       title="Edit Product"
                     >
                       <Edit size={14} /> Edit

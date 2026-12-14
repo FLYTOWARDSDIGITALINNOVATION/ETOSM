@@ -7,10 +7,6 @@ import "./FloatingChat.css";
 const FloatingChat = () => {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-
-  if (location.pathname.startsWith("/admin") || location.pathname.startsWith("/checkout")) {
-    return null;
-  }
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -47,6 +43,10 @@ const FloatingChat = () => {
         .catch(err => console.error("Failed to load messages:", err));
     }
   }, [isOpen, user]);
+
+  if (location.pathname.startsWith("/admin") || location.pathname.startsWith("/checkout")) {
+    return null;
+  }
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
