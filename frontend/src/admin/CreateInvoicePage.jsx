@@ -2977,7 +2977,7 @@ const CreateInvoicePage = () => {
               <div className="inv-modal-header">
                 <div className="inv-modal-title">
                   <Package size={18} color="#e3000f" />
-                  <h3>Select Product from Catalog ({products.filter((p) => p.isOfflineProduct || !(p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft")).length})</h3>
+                  <h3>Select Product from Catalog ({products.length})</h3>
                 </div>
                 <button
                   className="inv-modal-close"
@@ -3025,8 +3025,6 @@ const CreateInvoicePage = () => {
               <div className="inv-picker-list">
                 {products
                   .filter((p) => {
-                    const isUnpub = !p.isOfflineProduct && (p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft");
-                    if (isUnpub) return false;
                     const matchesCat = pickerCategory === "all" || p.category === pickerCategory;
 
                     if (!pickerSearch.trim()) return matchesCat;
@@ -3038,7 +3036,7 @@ const CreateInvoicePage = () => {
                       (p.category && p.category.toLowerCase().includes(q));
                     return matchesCat && matchesSearch;
                   })
-                  .map((p) => {
+                  .map((p, idx) => {
                     const price = Number(p.price) || 0;
                     const stock = Number(p.stock) || 0;
                     const isUnpub = p.isOfflineProduct || p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
@@ -3052,6 +3050,19 @@ const CreateInvoicePage = () => {
                         className={`inv-picker-item ${isUnpub ? "is-unpublished" : ""}`}
                         onClick={() => handleAddProductFromCatalog(p)}
                       >
+                        <span
+                          className="inv-picker-sno"
+                          style={{
+                            fontSize: "12px",
+                            fontWeight: 700,
+                            color: "#64748b",
+                            minWidth: "28px",
+                            textAlign: "center",
+                            flexShrink: 0
+                          }}
+                        >
+                          {idx + 1}.
+                        </span>
                         <div className="inv-picker-thumb">
                           <img
                             src={p.image ? (p.image.startsWith("http") ? p.image : `${API_BASE_URL}${p.image}`) : "https://via.placeholder.com/60"}
@@ -3064,17 +3075,9 @@ const CreateInvoicePage = () => {
                           <div className="inv-picker-top">
                             <span className="inv-prod-id-pill">{prodId}</span>
                             <span className="inv-cat-pill">{p.category || "General"}</span>
-                            {p.isOfflineProduct ? (
+                            {p.isOfflineProduct && (
                               <span className="inv-pub-pill unpublished" title="Dedicated Offline / Internal Product Master">
                                 🔴 Offline SKU
-                              </span>
-                            ) : isUnpub ? (
-                              <span className="inv-pub-pill unpublished" title="Unpublished / Hidden from public storefront - Available for Invoicing">
-                                🔴 Unpublished
-                              </span>
-                            ) : (
-                              <span className="inv-pub-pill published" title="Published in online store">
-                                🟢 Published
                               </span>
                             )}
                           </div>
