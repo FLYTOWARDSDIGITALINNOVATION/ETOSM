@@ -141,15 +141,21 @@ const ShippingLabelsPage = () => {
       });
       if (res.ok) {
         const data = await res.json();
+        const isExcluded = (item) => {
+          const name = (item?.customerName || item?.name || item?.receiverName || "").toLowerCase();
+          return name.includes("latha vairamuthu");
+        };
+        const filteredOrders = Array.isArray(data?.orders) ? data.orders.filter((o) => !isExcluded(o)) : [];
+        const filteredInvoices = Array.isArray(data?.invoices) ? data.invoices.filter((inv) => !isExcluded(inv)) : [];
         setSources({
-          orders: Array.isArray(data?.orders) ? data.orders : [],
-          invoices: Array.isArray(data?.invoices) ? data.invoices : []
+          orders: filteredOrders,
+          invoices: filteredInvoices
         });
 
         // Preload first order if available and not passed via navigation state
-        if (data?.orders && data.orders.length > 0 && !location.state?.prefill) {
-          applyPrefill(data.orders[0]);
-          setSelectedSourceId(data.orders[0].id);
+        if (filteredOrders.length > 0 && !location.state?.prefill) {
+          applyPrefill(filteredOrders[0]);
+          setSelectedSourceId(filteredOrders[0].id);
         }
       }
     } catch (err) {
