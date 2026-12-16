@@ -433,6 +433,7 @@ const PRODUCT_SLUG_REWRITES = {
   "rechargeable-battery-3-7v-reliable-power-for-diy-electronics-portable-devices": "3.7v-2600mah-rechargeable-battery",
   "3-7v-battery-rechargeable-reliable-lithium-ion-power-for-diy-electronics": "3.7v-2600mah-lithium-ion-rechargeable-battery",
   "lfp-battery-pack-12v-15ah-lifepo4-battery-for-reliable-power-solutions": "12v-15ah-lfp-battery-pack-power-solutions",
+  "etosm-12-8v-15ah-lifepo4-rechargeable-battery-pack-with-built-in-bms-and-15a-continuous-discharge": "12v-15ah-lfp-battery-pack-power-solutions",
   "6v-rechargeable-battery-for-reliable-backup-portable-power": "6v-6000mah-rechargeable-battery",
   "12v-battery-pack-12-8v-15ah-lifepo4-battery-for-reliable-backup-power": "12.8v-15ah-lfp-battery-pack-backup-power",
   "rechargeable-lithium-battery-reliable-power-for-electronics-rc-toys-iot-applications": "7.4v-2600mah-rechargeable-lithium-battery",
