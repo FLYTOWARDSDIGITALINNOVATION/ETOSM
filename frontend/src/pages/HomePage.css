@@ -1642,3 +1642,14 @@
     font-size: 0.7rem;
   }
 }
+
+/* Show Prev/Next pagination only on mobile view */
+.bestsellers-mobile-pagination {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .bestsellers-mobile-pagination {
+    display: flex;
+  }
+}

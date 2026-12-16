@@ -397,7 +397,7 @@ export default function Home() {
           </div>
 
           {!loading && bestsellersList.length > BESTSELLERS_PER_PAGE && (
-            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "12px", paddingTop: "20px" }}>
+            <div className="bestsellers-mobile-pagination" style={{ justifyContent: "center", alignItems: "center", gap: "12px", paddingTop: "20px" }}>
               <button
                 type="button"
                 onClick={() => {

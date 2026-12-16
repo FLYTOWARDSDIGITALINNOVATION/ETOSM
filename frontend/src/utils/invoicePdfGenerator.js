@@ -161,26 +161,38 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
   if (invoiceData && Array.isArray(invoiceData.items) && invoiceData.items.some((it) => !(it.hsnCode || it.hsn || it.hsnSac || "").trim())) {
     try {
       const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "/api";
-      const res = await fetch(`${baseUrl}/products/all`);
-      if (res.ok) {
-        const products = await res.json();
-        if (Array.isArray(products)) {
-          invoiceData = {
-            ...invoiceData,
-            items: invoiceData.items.map((it) => {
-              if ((it.hsnCode || it.hsn || it.hsnSac || "").trim()) return it;
-              const itemName = (it.name || it.description || it.title || "").trim().toLowerCase();
-              const match = products.find(
-                (p) =>
-                  (it.productId && p._id === it.productId) ||
-                  (it.sku && p.sku && p.sku === it.sku) ||
-                  (itemName && (p.name || "").trim().toLowerCase() === itemName)
-              );
-              const hsnVal = match?.hsnCode || match?.hsn || "";
-              return hsnVal ? { ...it, hsnCode: hsnVal, hsn: hsnVal } : it;
-            })
-          };
-        }
+      const token = typeof localStorage !== "undefined" ? (localStorage.getItem("token") || localStorage.getItem("adminToken")) : null;
+      const [res, offRes] = await Promise.all([
+        fetch(`${baseUrl}/products/all`).catch(() => null),
+        token
+          ? fetch(`${baseUrl}/admin/offline-products`, {
+              headers: { Authorization: `Bearer ${token}` }
+            }).catch(() => null)
+          : Promise.resolve(null)
+      ]);
+      const products = res && res.ok ? await res.json() : [];
+      const offlineProducts = offRes && offRes.ok ? await offRes.json() : [];
+      const allProducts = [
+        ...(Array.isArray(products) ? products : []),
+        ...(Array.isArray(offlineProducts) ? offlineProducts : [])
+      ];
+      if (allProducts.length > 0) {
+        invoiceData = {
+          ...invoiceData,
+          items: invoiceData.items.map((it) => {
+            if ((it.hsnCode || it.hsn || it.hsnSac || "").trim()) return it;
+            const itemName = (it.name || it.description || it.title || "").trim().toLowerCase();
+            const match = allProducts.find(
+              (p) =>
+                (it.productRef && p._id === it.productRef) ||
+                (it.productId && p._id === it.productId) ||
+                (it.sku && p.sku && p.sku === it.sku) ||
+                (itemName && ((p.name || p.title || "").trim().toLowerCase() === itemName))
+            );
+            const hsnVal = match?.hsnCode || match?.hsn || "";
+            return hsnVal ? { ...it, hsnCode: hsnVal, hsn: hsnVal } : it;
+          })
+        };
       }
     } catch (e) {
       console.warn("Could not enrich missing HSN codes in PDF:", e);
