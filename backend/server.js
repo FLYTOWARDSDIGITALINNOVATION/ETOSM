@@ -2820,8 +2820,9 @@ app.put("/admin/orders/:id", verifyAdmin, async (req, res) => {
 // ⭐ NEW: Optimized Admin Stats Route
 app.get("/admin/dashboard-stats", verifyAdmin, async (req, res) => {
   try {
-    const [productsCount, ordersCount, categoriesCount, recentOrders, activeDiscountsCount] = await Promise.all([
+    const [productsCount, offlineProductsCount, ordersCount, categoriesCount, recentOrders, activeDiscountsCount] = await Promise.all([
       Product.countDocuments(),
+      OfflineProduct.countDocuments(),
       Order.countDocuments(),
       Category.countDocuments(),
       Order.find().sort({ createdAt: -1 }).limit(5).lean(),
@@ -2835,6 +2836,7 @@ app.get("/admin/dashboard-stats", verifyAdmin, async (req, res) => {
     res.json({
       stats: {
         products: productsCount,
+        offlineProducts: offlineProductsCount,
         orders: ordersCount,
         discounts: activeDiscountsCount,
         categories: categoriesCount,

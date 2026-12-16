@@ -49,6 +49,7 @@ const AdminDashboard = () => {
 
   const [stats, setStats] = useState(() => ({
     products: initDash?.stats?.products ?? 0,
+    offlineProducts: initDash?.stats?.offlineProducts ?? 0,
     orders: initDash?.stats?.orders ?? 0,
     discounts: initDash?.stats?.discounts ?? 0,
     categories: initDash?.stats?.categories ?? 0,
@@ -121,6 +122,17 @@ const AdminDashboard = () => {
           <div className="stat-content">
             <h3>{stats.products}</h3>
             <p>Total Products</p>
+          </div>
+          <TrendingUp className="trend-icon" />
+        </div>
+
+        <div className="stat-card primary">
+          <div className="stat-icon">
+            <Package />
+          </div>
+          <div className="stat-content">
+            <h3>{stats.offlineProducts ?? 0}</h3>
+            <p>Offline Products</p>
           </div>
           <TrendingUp className="trend-icon" />
         </div>
