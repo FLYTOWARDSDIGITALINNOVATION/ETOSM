@@ -241,8 +241,8 @@ const QuotationManagementPage = () => {
           name: op.title,
           productId: op.sku,
           sku: op.sku,
-          hsn: op.hsn || "8507",
-          hsnCode: op.hsn || "8507",
+          hsn: op.hsn || op.hsnCode || "",
+          hsnCode: op.hsn || op.hsnCode || "",
           category: op.category || "Offline",
           unit: op.unit || "Units",
           price: Number(op.sellingPrice) || 0,
@@ -2181,7 +2181,6 @@ const QuotationManagementPage = () => {
                     <p className="sheet-subtext">Mobile: +91 88070 80216 | Email: support@etosmtechnology.in</p>
                   </div>
                   <div className="sheet-quote-meta">
-                    <h3>PRICE QUOTATION</h3>
                     <div className="meta-lines">
                       <div><span>Quote No:</span><strong>{previewQuotation.quotationNumber || previewQuotation.docNumber}</strong></div>
                       <div><span>Date:</span><strong>{previewQuotation.quotationDate ? new Date(previewQuotation.quotationDate).toLocaleDateString("en-IN") : "N/A"}</strong></div>

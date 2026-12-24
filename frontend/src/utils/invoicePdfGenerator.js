@@ -157,47 +157,53 @@ function drawCurrencyAmount(doc, amount, rightX, y, fontSize = 8.5, color = [30,
  * @param {Object} customAssets - Optional pre-loaded base64 assets
  * @returns {Promise<jsPDF>} - Ready-to-save jsPDF document
  */
-export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, existingDoc = null) {
-  if (invoiceData && Array.isArray(invoiceData.items) && invoiceData.items.some((it) => !(it.hsnCode || it.hsn || it.hsnSac || "").trim())) {
-    try {
-      const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "/api";
-      const token = typeof localStorage !== "undefined" ? (localStorage.getItem("token") || localStorage.getItem("adminToken")) : null;
-      const [res, offRes] = await Promise.all([
-        fetch(`${baseUrl}/products/all`).catch(() => null),
-        token
-          ? fetch(`${baseUrl}/admin/offline-products`, {
-              headers: { Authorization: `Bearer ${token}` }
-            }).catch(() => null)
-          : Promise.resolve(null)
-      ]);
-      const products = res && res.ok ? await res.json() : [];
-      const offlineProducts = offRes && offRes.ok ? await offRes.json() : [];
-      const allProducts = [
-        ...(Array.isArray(products) ? products : []),
-        ...(Array.isArray(offlineProducts) ? offlineProducts : [])
-      ];
-      if (allProducts.length > 0) {
-        invoiceData = {
-          ...invoiceData,
-          items: invoiceData.items.map((it) => {
-            if ((it.hsnCode || it.hsn || it.hsnSac || "").trim()) return it;
-            const itemName = (it.name || it.description || it.title || "").trim().toLowerCase();
-            const match = allProducts.find(
-              (p) =>
-                (it.productRef && p._id === it.productRef) ||
-                (it.productId && p._id === it.productId) ||
-                (it.sku && p.sku && p.sku === it.sku) ||
-                (itemName && ((p.name || p.title || "").trim().toLowerCase() === itemName))
-            );
-            const hsnVal = match?.hsnCode || match?.hsn || "";
-            return hsnVal ? { ...it, hsnCode: hsnVal, hsn: hsnVal } : it;
-          })
-        };
-      }
-    } catch (e) {
-      console.warn("Could not enrich missing HSN codes in PDF:", e);
-    }
+async function enrichItemsWithHsn(docData) {
+  if (!docData || !Array.isArray(docData.items) || !docData.items.some((it) => !(it.hsnCode || it.hsn || it.hsnSac || "").trim())) {
+    return docData;
   }
+  try {
+    const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "/api";
+    const token = typeof localStorage !== "undefined" ? (localStorage.getItem("token") || localStorage.getItem("adminToken")) : null;
+    const [res, offRes] = await Promise.all([
+      fetch(`${baseUrl}/products/all`).catch(() => null),
+      token
+        ? fetch(`${baseUrl}/admin/offline-products`, {
+            headers: { Authorization: `Bearer ${token}` }
+          }).catch(() => null)
+        : Promise.resolve(null)
+    ]);
+    const products = res && res.ok ? await res.json() : [];
+    const offlineProducts = offRes && offRes.ok ? await offRes.json() : [];
+    const allProducts = [
+      ...(Array.isArray(products) ? products : []),
+      ...(Array.isArray(offlineProducts) ? offlineProducts : [])
+    ];
+    if (allProducts.length > 0) {
+      return {
+        ...docData,
+        items: docData.items.map((it) => {
+          if ((it.hsnCode || it.hsn || it.hsnSac || "").trim()) return it;
+          const itemName = (it.name || it.description || it.title || "").trim().toLowerCase();
+          const match = allProducts.find(
+            (p) =>
+              (it.productRef && p._id === it.productRef) ||
+              (it.productId && p._id === it.productId) ||
+              (it.sku && p.sku && p.sku === it.sku) ||
+              (itemName && ((p.name || p.title || "").trim().toLowerCase() === itemName))
+          );
+          const hsnVal = match?.hsnCode || match?.hsn || "";
+          return hsnVal ? { ...it, hsnCode: hsnVal, hsn: hsnVal } : it;
+        })
+      };
+    }
+  } catch (e) {
+    console.warn("Could not enrich missing HSN codes in PDF:", e);
+  }
+  return docData;
+}
+
+export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, existingDoc = null) {
+  invoiceData = await enrichItemsWithHsn(invoiceData);
 
   const doc = existingDoc || new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
@@ -1408,6 +1414,7 @@ export async function printEtosmCreditNotePdf(creditNoteData, customAssets = {})
  * table styling, HSN column, and spacing of the official Tax Invoice PDF.
  */
 export async function generateEtosmQuotationPdf(quotationData, customAssets = {}) {
+  quotationData = await enrichItemsWithHsn(quotationData);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   const primaryRed = [197, 27, 36]; // EToSM Crimson Red #c51b24
@@ -1529,6 +1536,7 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   const blockStartY = 50;
 
   const customerName = quotationData.customerName || "Valued Client";
+  const customerCompany = quotationData.customerCompany || "";
   const customerAddress = quotationData.customerAddress || "";
   const customerGstin = quotationData.customerGstin || "";
   const placeOfSupply = quotationData.placeOfSupply || "33 - Tamil Nadu";
@@ -1541,6 +1549,7 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   );
 
   const shippingName = quotationData.shippingName || customerName;
+  const shippingCompany = quotationData.shippingCompany || customerCompany;
   const shippingAddress = quotationData.shippingAddress || customerAddress;
   const shippingPhone = quotationData.shippingPhone || quotationData.customerPhone || "";
 
@@ -1602,14 +1611,6 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
     doc.setFont("Helvetica", "normal");
     doc.setTextColor(...bodyText);
   }
-
-  // 2. Quotation Title
-  const titleY = 91;
-  doc.setFont("Helvetica", "bold");
-  doc.setFontSize(17);
-  doc.setTextColor(...primaryRed);
-  const quoteNumberText = quotationData.quotationNumber || quotationData.docNumber || "QT-2026-0001";
-  doc.text(`Price Quotation ${quoteNumberText}`, 11, titleY);
 
   // 3. 4-Column Metadata Card
   const metaY = 96;
@@ -1684,20 +1685,22 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
       tableY += 4;
     }
 
-    // BUG-014: Concise item title, omit excessive technical paragraph descriptions
+    // Wrap item title within description column width (78mm) so it never overlaps HSN/SAC
     const rawTitle = String(item.name || item.title || item.productName || `Item #${index + 1}`).trim();
-    const conciseTitle = rawTitle.length > 55 ? rawTitle.slice(0, 52) + "..." : rawTitle;
+    doc.setFont("Helvetica", "bold");
+    doc.setFontSize(8.5);
+    const titleLines = doc.splitTextToSize(rawTitle, 78).slice(0, 2);
 
-    const hsn = String(item.hsnCode || item.hsn || "").trim();
+    const hsn = String(item.hsnCode || item.hsn || item.hsnSac || "").trim();
     const qty = Number(item.quantity) || 1;
     const rate = Number(item.unitPrice || item.rate) || 0;
     const gstPct = item.gstPercent !== undefined ? Number(item.gstPercent) : 18;
     const itemTotal = Number(item.totalAmount) || (qty * rate * (1 + gstPct / 100));
 
-    doc.setFont("Helvetica", "bold");
-    doc.setFontSize(8.5);
     doc.setTextColor(...darkSlate);
-    doc.text(conciseTitle, colX.desc, tableY + 4);
+    titleLines.forEach((line, lIdx) => {
+      doc.text(line, colX.desc, tableY + 4 + lIdx * 4);
+    });
 
     doc.setFont("Helvetica", "normal");
     doc.setFontSize(8);
@@ -1710,7 +1713,7 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
     doc.setFont("Helvetica", "bold");
     doc.text(itemTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), colX.amount, tableY + 4, { align: "right" });
 
-    tableY += 8;
+    tableY += Math.max(8, titleLines.length * 4 + 4);
     doc.setDrawColor(241, 245, 249);
     doc.setLineWidth(0.15);
     doc.line(11, tableY, 198, tableY);
