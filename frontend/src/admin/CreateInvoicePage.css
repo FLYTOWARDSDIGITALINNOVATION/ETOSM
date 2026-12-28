@@ -1979,3 +1979,24 @@
     display: none !important;
   }
 }
+
+@media (max-width: 768px) {
+  .inv-table-scroll th:last-child,
+  .inv-table-scroll td:last-child {
+    position: sticky;
+    right: 0;
+    background: #ffffff;
+    z-index: 2;
+    box-shadow: -4px 0 8px rgba(15, 23, 42, 0.06);
+  }
+  .inv-table-scroll th:last-child {
+    background: #f8fafc;
+  }
+  .inv-row-delete {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

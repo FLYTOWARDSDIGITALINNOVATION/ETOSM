@@ -919,7 +919,7 @@ const Support = mongoose.model("Support", supportSchema);
 const offlineProductSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   sku: { type: String, required: true, trim: true, uppercase: true, unique: true },
-  hsn: { type: String, default: "8507", trim: true },
+  hsn: { type: String, default: "", trim: true },
   category: { type: String, default: "General", trim: true },
   unit: { type: String, default: "Units", trim: true },
   sellingPrice: { type: Number, required: true, min: 0 },
@@ -2737,7 +2737,7 @@ app.post("/admin/offline-products", verifyAdmin, async (req, res) => {
     const created = await OfflineProduct.create({
       title,
       sku,
-      hsn: String(req.body.hsn || "8507").trim(),
+      hsn: String(req.body.hsn || "").trim(),
       category: String(req.body.category || "General").trim(),
       unit: String(req.body.unit || "Units").trim(),
       sellingPrice,
@@ -2781,7 +2781,7 @@ app.put("/admin/offline-products/:id", verifyAdmin, async (req, res) => {
         $set: {
           title,
           sku,
-          hsn: String(req.body.hsn || "8507").trim(),
+          hsn: String(req.body.hsn || "").trim(),
           category: String(req.body.category || "General").trim(),
           unit: String(req.body.unit || "Units").trim(),
           sellingPrice,
@@ -3337,9 +3337,23 @@ app.post("/admin/quotations", verifyAdmin, async (req, res) => {
       }
     }
 
+    const { calculateQuotationTotals } = await import("../frontend/src/utils/quotationCalculator.js");
+    const recalc = calculateQuotationTotals(items, {
+      isInterState: Boolean(req.body.isInterState),
+      shippingCharges: req.body.shippingCharges
+    });
+
     const settingsBank = await getSettingsBankDetails();
     const quotation = await Quotation.create({
       ...req.body,
+      grossSubtotal: recalc.grossSubtotal,
+      taxableSubtotal: recalc.taxableSubtotal,
+      cgstTotal: recalc.cgstTotal,
+      sgstTotal: recalc.sgstTotal,
+      igstTotal: recalc.igstTotal,
+      totalTax: recalc.totalTax,
+      roundOff: recalc.roundOff,
+      grandTotal: recalc.grandTotal,
       quotationNumber: qNum,
       docNumber: qNum,
       status: req.body.status || "Pending",
@@ -3460,9 +3474,25 @@ app.get("/admin/quotations/:id", verifyAdmin, async (req, res) => {
 // UPDATE QUOTATION (ADMIN: EDIT PRICES, QUANTITIES, DISCOUNTS, DETAILS)
 app.put("/admin/quotations/:id", verifyAdmin, async (req, res) => {
   try {
+    const updatePayload = { ...req.body };
+    if (Array.isArray(updatePayload.items) && updatePayload.items.length > 0) {
+      const { calculateQuotationTotals } = await import("../frontend/src/utils/quotationCalculator.js");
+      const recalc = calculateQuotationTotals(updatePayload.items, {
+        isInterState: Boolean(updatePayload.isInterState),
+        shippingCharges: updatePayload.shippingCharges
+      });
+      updatePayload.grossSubtotal = recalc.grossSubtotal;
+      updatePayload.taxableSubtotal = recalc.taxableSubtotal;
+      updatePayload.cgstTotal = recalc.cgstTotal;
+      updatePayload.sgstTotal = recalc.sgstTotal;
+      updatePayload.igstTotal = recalc.igstTotal;
+      updatePayload.totalTax = recalc.totalTax;
+      updatePayload.roundOff = recalc.roundOff;
+      updatePayload.grandTotal = recalc.grandTotal;
+    }
     const updated = await Quotation.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
+      { $set: updatePayload },
       { new: true }
     );
     if (!updated) return res.status(404).json({ message: "Quotation not found" });

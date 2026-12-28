@@ -1823,3 +1823,26 @@
   font-size: 13px;
   color: #334155;
 }
+
+.cn-items-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .cn-items-table {
+    min-width: 580px;
+  }
+  .cn-items-table th:last-child,
+  .cn-items-table td:last-child {
+    position: sticky;
+    right: 0;
+    background: #ffffff;
+    z-index: 2;
+    box-shadow: -4px 0 8px rgba(15, 23, 42, 0.06);
+  }
+  .cn-items-table th:last-child {
+    background: #f8fafc;
+  }
+}

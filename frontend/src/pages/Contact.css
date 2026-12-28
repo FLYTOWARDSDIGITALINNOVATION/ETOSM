@@ -653,6 +653,23 @@
     font-size: 1.6rem;
   }
 
+  .contact-info-heading,
+  .contact-item-value,
+  .contact-item-link,
+  .contact-item-sub,
+  .contact-item-content {
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .contact-solution-form,
+  .contact-form-card {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
   .contact-visit-cta {
     width: 100%;
     justify-content: center;

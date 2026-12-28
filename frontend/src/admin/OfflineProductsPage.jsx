@@ -18,7 +18,7 @@ import "./OfflineProductsPage.css";
 const EMPTY_FORM = {
   title: "",
   sku: "",
-  hsn: "8507",
+  hsn: "",
   category: "",
   unit: "Units",
   sellingPrice: "",
@@ -131,7 +131,7 @@ const OfflineProductsPage = () => {
     setFormData({
       title: item.title || "",
       sku: item.sku || "",
-      hsn: item.hsn || "8507",
+      hsn: item.hsn || "",
       category: item.category || "General",
       unit: item.unit || "Units",
       sellingPrice: item.sellingPrice !== undefined ? String(item.sellingPrice) : "",
@@ -166,7 +166,7 @@ const OfflineProductsPage = () => {
         ...formData,
         title: formData.title.trim(),
         sku: formData.sku.trim().toUpperCase(),
-        hsn: (formData.hsn || "8507").trim(),
+        hsn: (formData.hsn || "").trim(),
         category: (formData.category || "General").trim(),
         unit: (formData.unit || "Units").trim(),
         sellingPrice: priceNum,

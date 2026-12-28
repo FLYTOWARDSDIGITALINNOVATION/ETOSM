@@ -27,7 +27,6 @@ const AdminSupportPage = () => {
                 headers: { Authorization: `Bearer ${token}` }
             });
             const data = await res.json();
-            console.log("Admin chats fetched:", data);
             if (Array.isArray(data)) {
                 setChats(data);
             } else if (data && typeof data === 'object') {

@@ -1247,6 +1247,7 @@ const CreditNotesPage = () => {
                     </button>
                   </div>
 
+                  <div className="cn-items-table-scroll">
                   <table className="cn-items-table">
                     <thead>
                       <tr>
@@ -1343,6 +1344,7 @@ const CreditNotesPage = () => {
                       })}
                     </tbody>
                   </table>
+                  </div>
                 </div>
 
                 {/* Totals & Financial Summary */}

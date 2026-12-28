@@ -1,4 +1,5 @@
 import API_BASE_URL from "../apiConfig";
+import { calculateQuotationTotals, formatSignedRoundOff } from "../utils/quotationCalculator";
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
@@ -73,6 +74,7 @@ const QuotationManagementPage = () => {
   // Mode: "list" or "create" / "edit"
   const [viewMode, setViewMode] = useState("list"); // "list" | "builder"
   const [editingQuotationId, setEditingQuotationId] = useState(null);
+  const [editingOldQuotation, setEditingOldQuotation] = useState(null);
 
   // Data Lists (instant from cache so page renders without spinner)
   const initialCache = getAdminSectionCache("quotations");
@@ -301,6 +303,7 @@ const QuotationManagementPage = () => {
   const handleOpenCreateBuilder = async () => {
     const nextNum = await fetchNextQuotationNumber();
     setEditingQuotationId(null);
+    setEditingOldQuotation(null);
     setFormData({
       quotationNumber: nextNum,
       quotationDate: new Date().toISOString().split("T")[0],
@@ -345,6 +348,9 @@ const QuotationManagementPage = () => {
   // Open Builder to Edit Existing
   const handleOpenEditBuilder = (quotation) => {
     setEditingQuotationId(quotation._id);
+    setEditingOldQuotation(
+      quotation.roundOff === undefined || quotation.roundOff === null ? quotation : null
+    );
     setFormData({
       quotationNumber: quotation.quotationNumber || quotation.docNumber,
       quotationDate: (() => {
@@ -583,49 +589,38 @@ const QuotationManagementPage = () => {
       extraDiscount = ovVal;
     }
 
-    const totalDiscount = itemDiscountsTotal + extraDiscount;
-    const taxableSubtotal = Math.max(0, grossSubtotal - totalDiscount);
-
     // Is Inter-State GST (Check place of supply vs TN)
     const isInterState = isInterStateSupply(formData.placeOfSupply);
-
-    let cgstTotal = 0;
-    let sgstTotal = 0;
-    let igstTotal = 0;
-
-    calculatedItems.forEach((it) => {
-      const taxable = it.taxableAmount;
-      const gst = Number(it.gstPercent) || 18;
-      const taxAmt = (taxable * gst) / 100;
-
-      if (isInterState) {
-        igstTotal += taxAmt;
-      } else {
-        cgstTotal += taxAmt / 2;
-        sgstTotal += taxAmt / 2;
-      }
+    const shared = calculateQuotationTotals(items, {
+      isInterState,
+      shippingCharges: formData.shippingCharges
     });
 
-    const totalTax = cgstTotal + sgstTotal + igstTotal;
-    const shipping = Number(formData.shippingCharges) || 0;
-    const rawGrandTotal = taxableSubtotal + totalTax + shipping;
-    const roundOff = Number((Math.round(rawGrandTotal) - rawGrandTotal).toFixed(2));
-    const grandTotal = Math.round(rawGrandTotal);
+    const mergedItems = calculatedItems.map((it, idx) => {
+      const sItem = shared.items[idx] || {};
+      return {
+        ...it,
+        taxableAmount: sItem.taxableAmount ?? it.taxableAmount,
+        totalAmount: sItem.lineTotal ?? it.totalAmount
+      };
+    });
 
     return {
-      items: calculatedItems,
-      grossSubtotal: Math.round(grossSubtotal),
-      totalDiscount: Math.round(totalDiscount),
-      extraDiscount: Math.round(extraDiscount),
-      taxableSubtotal: Math.round(taxableSubtotal),
+      items: mergedItems,
+      grossSubtotal: shared.grossSubtotal,
+      totalDiscount: 0,
+      extraDiscount: 0,
+      taxableSubtotal: shared.taxableSubtotal,
       isInterState,
-      cgstTotal: Number(cgstTotal.toFixed(2)),
-      sgstTotal: Number(sgstTotal.toFixed(2)),
-      igstTotal: Number(igstTotal.toFixed(2)),
-      totalTax: Math.round(totalTax),
-      shippingCharges: shipping,
-      roundOff,
-      grandTotal
+      cgstTotal: shared.cgstTotal,
+      sgstTotal: shared.sgstTotal,
+      igstTotal: shared.igstTotal,
+      totalTax: shared.totalTax,
+      shippingCharges: shared.shippingCharges,
+      totalBeforeRoundOff: shared.totalBeforeRoundOff,
+      roundOff: shared.roundOff,
+      roundOffFormatted: shared.roundOffFormatted,
+      grandTotal: shared.grandTotal
     };
   }, [items, formData.overallDiscountType, formData.overallDiscountValue, formData.shippingCharges, formData.placeOfSupply, formData.taxPreference]);
 
@@ -634,6 +629,14 @@ const QuotationManagementPage = () => {
     if (!formData.customerName.trim()) {
       showToast("Please enter customer name", "error");
       return;
+    }
+    if (editingQuotationId && editingOldQuotation) {
+      const oldTotal = Number(editingOldQuotation.grandTotal || 0).toFixed(2);
+      const newTotal = Number(calculations.grandTotal || 0).toFixed(2);
+      const confirmed = window.confirm(
+        `This is an older quotation without Round Off (stored Grand Total: ₹${oldTotal}). Saving will update it to the new rounded Grand Total: ₹${newTotal}. Do you want to continue?`
+      );
+      if (!confirmed) return;
     }
 
     const validLineItems = calculations.items.filter(
@@ -1263,35 +1266,35 @@ const QuotationManagementPage = () => {
                   </div>
 
                   <div className="q-card-body p-0">
+                    <datalist id="quotation-products-datalist">
+                      {productsCatalog.map((p) => {
+                        const isUnpub = p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
+                        return (
+                          <option key={p._id} value={p.name}>
+                            {isUnpub ? "[Unpublished] " : ""}{p.category ? `[${p.category}] ` : ""}₹{p.price} {p.sku ? `(SKU: ${p.sku})` : ""}
+                          </option>
+                        );
+                      })}
+                    </datalist>
                     <div className="items-table-wrap">
                       <table className="items-builder-table">
                         <thead>
                           <tr>
-                            <th style={{ width: "33%" }}>ITEM DESCRIPTION</th>
-                            <th style={{ width: "10%" }}>QTY</th>
+                            <th style={{ width: "32%" }}>ITEM DESCRIPTION</th>
+                            <th style={{ width: "9%" }}>QTY</th>
                             <th style={{ width: "17%" }}>
                               UNIT PRICE (₹)
                               <span style={{ display: "block", fontSize: "10px", fontWeight: 600, color: formData.taxPreference === "inclusive" ? "#e3000f" : "#64748b" }}>
                                 {formData.taxPreference === "inclusive" ? "Incl. GST" : "Excl. GST"}
                               </span>
                             </th>
-                            <th style={{ width: "12%" }}>DISC %</th>
-                            <th style={{ width: "12%" }}>GST RATE</th>
-                            <th style={{ width: "16%", textAlign: "right" }}>AMOUNT (₹)</th>
-                            <th style={{ width: "5%" }}></th>
+                            <th style={{ width: "10%" }}>DISC %</th>
+                            <th style={{ width: "10%" }}>GST RATE</th>
+                            <th style={{ width: "15%", textAlign: "right" }}>AMOUNT (₹)</th>
+                            <th style={{ width: "7%", textAlign: "center" }}></th>
                           </tr>
                         </thead>
                         <tbody>
-                          <datalist id="quotation-products-datalist">
-                            {productsCatalog.map((p) => {
-                              const isUnpub = p.isVisible === false || p.isPublished === false || p.status === "unpublished" || p.status === "draft";
-                              return (
-                                <option key={p._id} value={p.name}>
-                                  {isUnpub ? "[Unpublished] " : ""}{p.category ? `[${p.category}] ` : ""}₹{p.price} {p.sku ? `(SKU: ${p.sku})` : ""}
-                                </option>
-                              );
-                            })}
-                          </datalist>
                           {items.map((item, idx) => (
                             <tr key={idx}>
                               <td>
@@ -1322,6 +1325,7 @@ const QuotationManagementPage = () => {
                                             isUnpublished: isUnpub,
                                             description: matched.description ? String(matched.description).trim() : (updated[idx].description || ""),
                                             sku: matched.sku ? String(matched.sku) : (updated[idx].sku || ""),
+                                            hsnCode: matched.hsnCode || matched.hsn || updated[idx].hsnCode || "",
                                             gstPercent: Number(matched.gstPercent) || 18
                                           };
                                           return updated;
@@ -1337,13 +1341,29 @@ const QuotationManagementPage = () => {
                                     </span>
                                   )}
                                 </div>
-                                <input
-                                  type="text"
-                                  className="item-input sub"
-                                  placeholder="Specifications / Description / SKU"
-                                  value={item.description}
-                                  onChange={(e) => handleItemChange(idx, "description", e.target.value)}
-                                />
+                                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "4px" }}>
+                                  <input
+                                    type="text"
+                                    className="item-input sub"
+                                    placeholder="Specifications / Description / SKU"
+                                    value={item.description}
+                                    onChange={(e) => handleItemChange(idx, "description", e.target.value)}
+                                    style={{ flex: 1, marginTop: 0 }}
+                                  />
+                                  <input
+                                    type="text"
+                                    className="item-input sub"
+                                    placeholder="HSN (e.g. 8507)"
+                                    title="HSN / SAC Code"
+                                    value={item.hsnCode || item.hsn || ""}
+                                    onChange={(e) => handleItemChange(idx, "hsnCode", e.target.value)}
+                                    style={{
+                                      width: "110px",
+                                      flexShrink: 0,
+                                      marginTop: 0,
+                                    }}
+                                  />
+                                </div>
                               </td>
                               <td>
                                 <input
@@ -1565,16 +1585,19 @@ const QuotationManagementPage = () => {
                       />
                     </div>
 
-                    {calculations.roundOff !== 0 && (
-                      <div className="summary-row sub-row">
-                        <span>Round Off:</span>
-                        <span>{calculations.roundOff > 0 ? `+₹${calculations.roundOff}` : `-₹${Math.abs(calculations.roundOff)}`}</span>
-                      </div>
-                    )}
+                    <div className="summary-row sub-row">
+                      <span>Total:</span>
+                      <span>₹{Number(calculations.totalBeforeRoundOff || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+
+                    <div className="summary-row sub-row">
+                      <span>Round Off:</span>
+                      <span>{calculations.roundOffFormatted}</span>
+                    </div>
 
                     <div className="summary-grand-total">
                       <span>ESTIMATED TOTAL:</span>
-                      <strong>₹{calculations.grandTotal.toLocaleString("en-IN")}</strong>
+                      <strong>₹{Number(calculations.grandTotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                     </div>
 
                     <div className="summary-words">
@@ -1609,6 +1632,8 @@ const QuotationManagementPage = () => {
                           cgstTotal: calculations.cgstTotal,
                           sgstTotal: calculations.sgstTotal,
                           igstTotal: calculations.igstTotal,
+                          totalBeforeRoundOff: calculations.totalBeforeRoundOff,
+                          roundOff: calculations.roundOff,
                           grandTotal: calculations.grandTotal
                         };
                         setPreviewQuotation(previewObj);
@@ -2273,11 +2298,23 @@ const QuotationManagementPage = () => {
                     )}
                     <div className="st-row">
                       <span>GST (Tax):</span>
-                      <span>₹{Number(previewQuotation.totalTax || 0).toLocaleString("en-IN")}</span>
+                      <span>₹{Number(previewQuotation.totalTax || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     </div>
+                    {previewQuotation.roundOff !== undefined && previewQuotation.roundOff !== null && (
+                      <>
+                        <div className="st-row">
+                          <span>Total:</span>
+                          <span>₹{Number(previewQuotation.totalBeforeRoundOff ?? (Number(previewQuotation.grandTotal || 0) - Number(previewQuotation.roundOff || 0))).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
+                        <div className="st-row">
+                          <span>Round Off:</span>
+                          <span>{formatSignedRoundOff(previewQuotation.roundOff)}</span>
+                        </div>
+                      </>
+                    )}
                     <div className="st-row grand">
                       <span>TOTAL ESTIMATE:</span>
-                      <strong>₹{Number(previewQuotation.grandTotal || 0).toLocaleString("en-IN")}</strong>
+                      <strong>₹{Number(previewQuotation.grandTotal || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                     </div>
                     <div className="st-words">
                       <span>{numberToWordsINR(previewQuotation.grandTotal)}</span>

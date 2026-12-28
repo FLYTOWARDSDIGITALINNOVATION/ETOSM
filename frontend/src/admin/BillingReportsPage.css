@@ -1371,3 +1371,19 @@
     max-width: 60%;
   }
 }
+
+@media (max-width: 640px) {
+  .br-tab-header-actions,
+  .br-sku-controls,
+  .br-filter-actions-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .br-tab-header-actions button,
+  .br-sku-controls button {
+    width: 100% !important;
+    justify-content: center !important;
+    white-space: normal !important;
+  }
+}

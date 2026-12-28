@@ -1659,3 +1659,34 @@
   margin-top: 3px;
   white-space: nowrap;
 }
+
+@media (max-width: 768px) {
+  .q-card-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+  }
+  .q-card-header > div {
+    width: 100%;
+    flex-wrap: wrap !important;
+  }
+  .items-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .items-builder-table {
+    min-width: 720px;
+  }
+  .items-builder-table th:last-child,
+  .items-builder-table td:last-child {
+    position: sticky;
+    right: 0;
+    background: #ffffff;
+    z-index: 2;
+    box-shadow: -4px 0 8px rgba(15, 23, 42, 0.06);
+  }
+  .items-builder-table th:last-child {
+    background: #f8fafc;
+  }
+}

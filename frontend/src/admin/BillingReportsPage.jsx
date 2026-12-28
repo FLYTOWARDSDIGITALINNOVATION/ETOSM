@@ -1504,7 +1504,7 @@ const BillingReportsPage = () => {
                             const credVal = Number(item.creditedAmount ?? item.creditedValue ?? 0);
                             const netRev = Number(item.netTaxableSales ?? item.netSales ?? 0);
                             return (
-                            <tr key={item.sku || idx}>
+                            <tr key={`${item.sku || "NO-SKU"}-${idx}`}>
                               <td style={{ fontWeight: 600, color: "#64748b" }}>{idx + 1}</td>
                               <td>
                                 <span style={{ fontFamily: "monospace", fontWeight: "700", color: "#0f172a", background: "#f1f5f9", padding: "2px 6px", borderRadius: "4px" }}>
@@ -1622,7 +1622,7 @@ const BillingReportsPage = () => {
                         </thead>
                         <tbody>
                           {list.map((item, idx) => (
-                            <tr key={item.sku || idx}>
+                            <tr key={`${item.sku || "NO-SKU"}-${idx}`}>
                               <td style={{ textAlign: "center" }}>
                                 <span style={{
                                   display: "inline-block",
@@ -2043,7 +2043,7 @@ const BillingReportsPage = () => {
             <div className="day-drilldown-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: "520px" }}>
               <div className="modal-header">
                 <div>
-                  <span className="modal-eyebrow">DOCUMENT EXPORT (BUG-015)</span>
+                  <span className="modal-eyebrow">DOCUMENT EXPORT</span>
                   <h2 style={{ fontSize: "18px" }}>Monthly Bulk Invoices PDF</h2>
                   <p className="modal-subtitle">
                     Generate a merged sequential PDF bundle of all issued invoices for the selected month, complete with an auditor register summary sheet.

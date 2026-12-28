@@ -73,6 +73,7 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/login" element={<Navigate to="/auth" replace />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/home" element={<Navigate to="/" replace />} />
@@ -85,6 +86,11 @@ function App() {
             <Route path="/order-success" element={<OrderSuccess />} />
             <Route path="/product/:id" element={<ProductDetailPage />} />
             <Route path="/shop/4s-2a-active-balancer-91" element={<Navigate to="/product/4s-2a-active-balancer-lifepo4" replace />} />
+            <Route path="/shop/mbr30100pt-30a-100v-schottky-diode-to-247ad-86" element={<Navigate to="/all-products" replace />} />
+            <Route path="/hi/shop/10-ohm-1w-smd-resistor-2512-1-percent-41" element={<Navigate to="/all-products" replace />} />
+            <Route path="/hi/shop/bluetooth-audio-receiver-tamil-nadu-4" element={<Navigate to="/all-products" replace />} />
+            <Route path="/shop/bluetooth-audio-receiver-tamil-nadu-4/document/77" element={<Navigate to="/all-products" replace />} />
+            <Route path="/shop/37v-26ah-et-li-on-372600-37v-2600mah-li-ion-18650-rechargeable-battery-with-2-pin-jst-xh-254mm-connector-144/document/88" element={<Navigate to="/all-products" replace />} />
             <Route path="/category/bms-products" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/bms" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/:category" element={<CategoryProducts />} />

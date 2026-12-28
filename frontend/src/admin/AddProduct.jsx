@@ -87,8 +87,15 @@ const AddProduct = () => {
         alert("Product Added Successfully!");
         navigate("/admin");
       } else {
-        const data = await res.json();
-        alert(data.message || "Failed to add product");
+        const contentType = res.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+          const data = await res.json();
+          alert(data.message || `Failed to add product (HTTP ${res.status})`);
+        } else {
+          const text = await res.text();
+          alert(`Failed to add product (HTTP ${res.status} ${res.statusText}). Server did not return JSON.`);
+          console.error("Non-JSON error response:", text);
+        }
       }
     } catch (error) {
       alert("Error adding product: " + error.message);

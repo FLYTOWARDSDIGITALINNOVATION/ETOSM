@@ -8,7 +8,6 @@
 @media (max-width: 768px) {
   /* Ensure nothing overflows the viewport horizontally */
   html, body {
-    overflow-x: clip;
     width: 100%;
   }
 
@@ -51,7 +50,11 @@
   }
 
   .hamburger {
-    display: block !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px !important;
+    min-height: 44px !important;
   }
 
   .nav-links {
@@ -89,9 +92,49 @@
   }
 
   .utility-btn {
-    width: 34px !important;
-    height: 34px !important;
-    font-size: 0.9rem !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 1rem !important;
+  }
+
+  /* Ensure form inputs are 16px on mobile to prevent zoom & improve readability */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    max-width: 100%;
+  }
+
+  /* Ensure buttons & interactive links have at least 44px tap height on mobile */
+  button:not(.qty-btn):not(.tax-mode-pill):not(.row-delete-btn),
+  .btn,
+  .primary-btn,
+  .secondary-btn {
+    min-height: 44px;
+  }
+
+  /* Ensure modals fit within mobile viewport and scroll cleanly */
+  .modal-content,
+  .modal-card,
+  .q-modal-card,
+  .bulk-pdf-modal,
+  [role="dialog"] > div {
+    max-width: calc(100vw - 24px) !important;
+    max-height: 90vh !important;
+    overflow-y: auto !important;
+  }
+
+  /* Ensure tables scroll inside their own container */
+  .table-responsive,
+  .q-table-scroll,
+  .items-table-wrapper,
+  .admin-table-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
   }
 }
 
@@ -100,9 +143,39 @@
     height: 24px !important;
   }
   .utility-btn {
-    width: 28px !important;
-    height: 28px !important;
-    font-size: 0.8rem !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 0.9rem !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .navbar {
+    padding: 0 8px !important;
+    gap: 6px !important;
+  }
+  .brand-logo {
+    flex-shrink: 1 !important;
+    min-width: 0 !important;
+    margin-right: auto !important;
+  }
+  .brand-logo img {
+    height: 18px !important;
+    width: auto !important;
+  }
+  .nav-utility {
+    gap: 2px !important;
+    flex-shrink: 0 !important;
+  }
+  .utility-btn {
+    min-width: 38px !important;
+    min-height: 44px !important;
+    width: 38px !important;
+    height: 44px !important;
+  }
+}
   }
   .login-pill {
     padding: 5px 10px !important;

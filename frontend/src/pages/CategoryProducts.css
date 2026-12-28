@@ -722,9 +722,12 @@
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
 }
 
-.criteria-dark-card:nth-child(4),
+.criteria-dark-card:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
 .criteria-dark-card:nth-child(5) {
-  grid-column: span 3;
+  grid-column: 4 / span 2;
 }
 
 .criteria-dark-card:hover {

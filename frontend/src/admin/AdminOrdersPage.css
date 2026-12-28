@@ -891,3 +891,28 @@
     margin-top: 6px !important;
   }
 }
+
+@media (max-width: 640px) {
+  .orders-controls,
+  .orders-filter-bar,
+  .date-filters,
+  .date-filter-group,
+  .filter-date-group {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 10px !important;
+  }
+  .date-input-group,
+  .date-filter-item,
+  .filter-date-input,
+  .filter-btn,
+  .orders-filter-bar input,
+  .orders-filter-bar button {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+}

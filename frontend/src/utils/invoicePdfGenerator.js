@@ -1,6 +1,7 @@
 import API_BASE_URL from "../apiConfig";
 import { jsPDF } from "jspdf";
 import { fetchLiveStoreSettings, formatDocumentNumberFromSettings, resolveBankDetails } from "./storeSettings";
+import { formatSignedRoundOff } from "./quotationCalculator";
 
 // ============================================================================
 // ETOSM OFFICIAL TAX INVOICE VECTOR PDF GENERATOR
@@ -157,27 +158,35 @@ function drawCurrencyAmount(doc, amount, rightX, y, fontSize = 8.5, color = [30,
  * @param {Object} customAssets - Optional pre-loaded base64 assets
  * @returns {Promise<jsPDF>} - Ready-to-save jsPDF document
  */
+let _cachedAllProducts = null;
+let _cachedAllProductsAt = 0;
+
 async function enrichItemsWithHsn(docData) {
   if (!docData || !Array.isArray(docData.items) || !docData.items.some((it) => !(it.hsnCode || it.hsn || it.hsnSac || "").trim())) {
     return docData;
   }
   try {
-    const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "/api";
-    const token = typeof localStorage !== "undefined" ? (localStorage.getItem("token") || localStorage.getItem("adminToken")) : null;
-    const [res, offRes] = await Promise.all([
-      fetch(`${baseUrl}/products/all`).catch(() => null),
-      token
-        ? fetch(`${baseUrl}/admin/offline-products`, {
-            headers: { Authorization: `Bearer ${token}` }
-          }).catch(() => null)
-        : Promise.resolve(null)
-    ]);
-    const products = res && res.ok ? await res.json() : [];
-    const offlineProducts = offRes && offRes.ok ? await offRes.json() : [];
-    const allProducts = [
-      ...(Array.isArray(products) ? products : []),
-      ...(Array.isArray(offlineProducts) ? offlineProducts : [])
-    ];
+    let allProducts = _cachedAllProducts;
+    if (!allProducts || Date.now() - _cachedAllProductsAt > 60000) {
+      const baseUrl = typeof API_BASE_URL !== "undefined" ? API_BASE_URL : "/api";
+      const token = typeof localStorage !== "undefined" ? (localStorage.getItem("token") || localStorage.getItem("adminToken")) : null;
+      const [res, offRes] = await Promise.all([
+        fetch(`${baseUrl}/products/all`).catch(() => null),
+        token
+          ? fetch(`${baseUrl}/admin/offline-products`, {
+              headers: { Authorization: `Bearer ${token}` }
+            }).catch(() => null)
+          : Promise.resolve(null)
+      ]);
+      const products = res && res.ok ? await res.json() : [];
+      const offlineProducts = offRes && offRes.ok ? await offRes.json() : [];
+      allProducts = [
+        ...(Array.isArray(products) ? products : []),
+        ...(Array.isArray(offlineProducts) ? offlineProducts : [])
+      ];
+      _cachedAllProducts = allProducts;
+      _cachedAllProductsAt = Date.now();
+    }
     if (allProducts.length > 0) {
       return {
         ...docData,
@@ -1557,7 +1566,7 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   doc.setFont("Helvetica", "bold");
   doc.setFontSize(7.5);
   doc.setTextColor(...primaryRed);
-  doc.text("QUOTATION FOR (BUYER):", custX, blockStartY);
+  doc.text("BUYER:", custX, blockStartY);
   doc.text("DELIVERY SITE / DISPATCH TO:", shipX, blockStartY);
 
   // Line 2: Entity / Customer Names (Locked to exact same horizontal baseline)
@@ -1611,6 +1620,14 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
     doc.setFont("Helvetica", "normal");
     doc.setTextColor(...bodyText);
   }
+
+  // 2. Price Quotation Title
+  const titleY = 91;
+  doc.setFont("Helvetica", "bold");
+  doc.setFontSize(17);
+  doc.setTextColor(...primaryRed);
+  const quoteNumberText = quotationData.quotationNumber || quotationData.quoteNumber || "QT-0001";
+  doc.text(`Price Quotation ${quoteNumberText}`, 11, titleY);
 
   // 3. 4-Column Metadata Card
   const metaY = 96;
@@ -1812,6 +1829,22 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
     rightY += 5;
   }
 
+  const hasRoundOff = quotationData.roundOff !== undefined && quotationData.roundOff !== null;
+  if (hasRoundOff) {
+    const totalBeforeRoundOff =
+      quotationData.totalBeforeRoundOff !== undefined && quotationData.totalBeforeRoundOff !== null
+        ? Number(quotationData.totalBeforeRoundOff)
+        : grandTotal - Number(quotationData.roundOff || 0);
+
+    // doc.text("Total:", rightLabelX, rightY, { align: "right" });
+    // doc.text(totalBeforeRoundOff.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), rightTotalX, rightY, { align: "right" });
+    // rightY += 5;
+
+    doc.text("Round Off:", rightLabelX, rightY, { align: "right" });
+    doc.text(formatSignedRoundOff(quotationData.roundOff), rightTotalX, rightY, { align: "right" });
+    rightY += 5;
+  }
+
   // Grand Total Highlight
   doc.setDrawColor(...borderLine);
   doc.setLineWidth(0.3);
@@ -1891,19 +1924,22 @@ export async function generateEtosmBulkInvoicesPdf(invoicesList = [], periodLabe
 
   let logoData = null;
   let signatureData = null;
+  let storeSettings = null;
   if (typeof window !== "undefined" || typeof fetch !== "undefined") {
     try {
-      const [fLogo, fSig] = await Promise.all([
+      const [fLogo, fSig, fSettings] = await Promise.all([
         loadImageDataUrl("/invoice_logo.png").then(d => d || loadImageDataUrl("/logo1.png")),
-        loadImageDataUrl("/invoice_signature.png")
+        loadImageDataUrl("/invoice_signature.png"),
+        fetchLiveStoreSettings()
       ]);
       logoData = fLogo || null;
       signatureData = fSig || null;
+      storeSettings = fSettings || null;
     } catch (e) {
       // quiet fallback
     }
   }
-  const customAssets = { logo: logoData, signature: signatureData };
+  const customAssets = { logo: logoData, signature: signatureData, storeSettings };
 
   // Page 1: Monthly Register Summary Page
   // Header Wave
@@ -1996,7 +2032,7 @@ export async function generateEtosmBulkInvoicesPdf(invoicesList = [], periodLabe
   let tableY = drawRegisterTableHeader(masterDoc, 78);
 
   invoicesList.forEach((inv, idx) => {
-    if (tableY > 272) {
+    if (tableY > 250) {
       masterDoc.addPage("a4", "portrait");
       tableY = drawRegisterTableHeader(masterDoc, 18);
     }
