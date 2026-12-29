@@ -1574,6 +1574,76 @@
   .sheet-bottom-row {
     grid-template-columns: 1fr;
   }
+
+  .preview-sheet-modal {
+    padding: 16px;
+    border-radius: 12px;
+    max-width: 100%;
+    width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  .preview-top-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+  }
+
+  .preview-meta-title {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .preview-meta-title h2 {
+    font-size: 1.15rem;
+  }
+
+  .preview-btn-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .preview-btn-group .q-btn,
+  .preview-btn-group button {
+    width: 100%;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+
+  .quotation-a4-sheet {
+    padding: 16px;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+
+  .sheet-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+  }
+
+  .sheet-quote-meta h3,
+  .meta-lines {
+    text-align: left;
+  }
+
+  .quotation-a4-sheet table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 /* Tax Preference Segmented Switcher & Line Pills */

@@ -1627,7 +1627,7 @@ export async function generateEtosmQuotationPdf(quotationData, customAssets = {}
   doc.setFontSize(17);
   doc.setTextColor(...primaryRed);
   const quoteNumberText = quotationData.quotationNumber || quotationData.quoteNumber || "QT-0001";
-  doc.text(`Price Quotation ${quoteNumberText}`, 11, titleY);
+  doc.text(`Quotation ${quoteNumberText}`, 11, titleY);
 
   // 3. 4-Column Metadata Card
   const metaY = 96;
