@@ -59,6 +59,14 @@ import AllProductsPage from "./pages/AllProductsPage";
 import { prewarmAppCache } from "./utils/dataCache";
 import API_BASE_URL from "./apiConfig";
 
+function AllProductsRoute() {
+  const location = useLocation();
+  if (location.pathname === "/all-products/") {
+    return <Navigate to={`/all-products${location.search || ""}`} replace />;
+  }
+  return <AllProductsPage />;
+}
+
 function App() {
   useEffect(() => {
     prewarmAppCache(API_BASE_URL);
@@ -77,7 +85,7 @@ function App() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/home" element={<Navigate to="/" replace />} />
-            <Route path="/all-products" element={<AllProductsPage />} />
+            <Route path="/all-products" element={<AllProductsRoute />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/cart" element={<CartPage />} />
@@ -91,6 +99,7 @@ function App() {
             <Route path="/hi/shop/bluetooth-audio-receiver-tamil-nadu-4" element={<Navigate to="/all-products" replace />} />
             <Route path="/shop/bluetooth-audio-receiver-tamil-nadu-4/document/77" element={<Navigate to="/all-products" replace />} />
             <Route path="/shop/37v-26ah-et-li-on-372600-37v-2600mah-li-ion-18650-rechargeable-battery-with-2-pin-jst-xh-254mm-connector-144/document/88" element={<Navigate to="/all-products" replace />} />
+            <Route path="/shop/audio-10/100k-stereo-volume-potentiometer-tamil-nadu-45" element={<Navigate to="/all-products" replace />} />
             <Route path="/category/bms-products" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/bms" element={<Navigate to="/category/battery-management-system" replace />} />
             <Route path="/category/:category" element={<CategoryProducts />} />
