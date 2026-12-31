@@ -705,17 +705,21 @@ export async function generateEtosmInvoicePdf(invoiceData, customAssets = {}, ex
     drawCurrencyAmount(doc, invoiceData.igstTotal || totalTax, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
     calcY += 6.5;
   } else {
-    // SGST & CGST split evenly
-    const halfTax = invoiceData.sgstTotal !== undefined ? invoiceData.sgstTotal : totalTax / 2;
+    // SGST & CGST
+    const cgstVal = invoiceData.cgstTotal !== undefined ? Number(invoiceData.cgstTotal) : Number((totalTax / 2).toFixed(2));
+    let sgstVal = invoiceData.sgstTotal !== undefined ? Number(invoiceData.sgstTotal) : Number((totalTax - cgstVal).toFixed(2));
+    if (!isInterState && totalTax > 0 && Math.abs((cgstVal + sgstVal) - totalTax) > 0.005) {
+      sgstVal = Number((totalTax - cgstVal).toFixed(2));
+    }
     doc.text("SGST/UTGST", summaryLeft + 3, calcY + 4.5);
-    drawCurrencyAmount(doc, halfTax, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+    drawCurrencyAmount(doc, sgstVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
     calcY += 6.5;
 
     // Background for CGST
     doc.setFillColor(...lightBg);
     doc.rect(summaryLeft, calcY, summaryRight - summaryLeft, 6.5, "F");
     doc.text("CGST", summaryLeft + 3, calcY + 4.5);
-    drawCurrencyAmount(doc, halfTax, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
+    drawCurrencyAmount(doc, cgstVal, summaryRight - 3, calcY + 4.5, 8.5, darkSlate, false);
     calcY += 6.5;
   }
 

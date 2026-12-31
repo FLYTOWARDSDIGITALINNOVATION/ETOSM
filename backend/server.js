@@ -1283,7 +1283,7 @@ function convertOrderToPaidInvoiceDoc(o, settingsBank) {
 
   const isInterState = detectedPos.isInterState;
   const pos = detectedPos.placeOfSupply;
-  const roundedTotal = Math.round(total);
+  const exactTotal = Number(Number(total || 0).toFixed(2));
 
   return {
     _id: o._id,
@@ -1310,7 +1310,7 @@ function convertOrderToPaidInvoiceDoc(o, settingsBank) {
     documentStatus: "Settled",
     status: "Settled",
     paymentStatus: "Paid",
-    amountPaid: roundedTotal,
+    amountPaid: exactTotal,
     balanceAmount: 0,
     items: [
       {
@@ -1336,7 +1336,7 @@ function convertOrderToPaidInvoiceDoc(o, settingsBank) {
     totalTax: tax,
     isInterState,
     cgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
-    sgstTotal: isInterState ? 0 : Number((tax / 2).toFixed(2)),
+    sgstTotal: isInterState ? 0 : Number((tax - Number((tax / 2).toFixed(2))).toFixed(2)),
     igstTotal: isInterState ? tax : 0,
     shippingCharges: shippingRaw,
     shippingTaxInclusive: shippingRaw > 0,
@@ -1349,7 +1349,7 @@ function convertOrderToPaidInvoiceDoc(o, settingsBank) {
     shippingSacCode: "996812",
     sourceOrderTotal: total,
     roundOff: 0,
-    grandTotal: roundedTotal,
+    grandTotal: exactTotal,
     notes: "Auto-synced from verified customer order transaction.",
     bankDetails: settingsBank,
     createdAt: o.createdAt || new Date()

@@ -1065,17 +1065,17 @@ const CreateInvoicePage = () => {
       if (isInterState) {
         lineIgst = lineGst;
       } else {
-        lineCgst = lineGst / 2;
-        lineSgst = lineGst / 2;
+        lineCgst = Number((lineGst / 2).toFixed(2));
+        lineSgst = Number((Number(lineGst.toFixed(2)) - lineCgst).toFixed(2));
       }
 
-      grossSubtotal += lineGross;
-      totalLineDiscount += discAmount;
-      taxableSubtotal += lineTaxable;
-      totalTax += lineGst;
-      cgstTotal += lineCgst;
-      sgstTotal += lineSgst;
-      igstTotal += lineIgst;
+      grossSubtotal += Number(lineGross.toFixed(2));
+      totalLineDiscount += Number(discAmount.toFixed(2));
+      taxableSubtotal += Number(lineTaxable.toFixed(2));
+      totalTax += Number(lineGst.toFixed(2));
+      cgstTotal += Number(lineCgst.toFixed(2));
+      sgstTotal += Number(lineSgst.toFixed(2));
+      igstTotal += Number(lineIgst.toFixed(2));
 
       return {
         ...item,
@@ -1124,15 +1124,15 @@ const CreateInvoicePage = () => {
     const shippingIgst = isInterState ? Number(shippingTax.toFixed(2)) : 0;
 
     const totalTaxableWithShipping = netTaxable + (shipping > 0 && shipGstRate > 0 ? shippingTaxable : 0);
-    const totalTaxWithShipping = totalTax + shippingTax;
     const finalCgst = cgstTotal + shippingCgst;
     const finalSgst = sgstTotal + shippingSgst;
     const finalIgst = igstTotal + shippingIgst;
+    const totalTaxWithShipping = isInterState ? finalIgst : (finalCgst + finalSgst);
     const untaxedShippingOnly = shipping > 0 && shipGstRate === 0 ? shipping : 0;
 
     const unroundedTotal = totalTaxableWithShipping + totalTaxWithShipping + untaxedShippingOnly;
-    const roundedGrandTotal = Math.round(unroundedTotal);
-    const roundOff = Number((roundedGrandTotal - unroundedTotal).toFixed(2));
+    const exactGrandTotal = Number(unroundedTotal.toFixed(2));
+    const roundOff = 0;
 
     return {
       items: computedItems,
@@ -1155,8 +1155,8 @@ const CreateInvoicePage = () => {
       shippingIgst,
       shippingSacCode: shippingSacCode || "996812",
       roundOff: roundOff,
-      grandTotal: roundedGrandTotal,
-      amountInWords: numberToWordsINR(roundedGrandTotal)
+      grandTotal: exactGrandTotal,
+      amountInWords: numberToWordsINR(exactGrandTotal)
     };
   }, [items, isInterState, overallDiscountType, overallDiscountValue, shippingCharges, shippingTaxInclusive, shippingGstPercent, shippingSacCode, taxPreference]);
 
